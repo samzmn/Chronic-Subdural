@@ -1,12 +1,15 @@
 import os
+from typing import List, Literal
+
 import numpy as np
 import torch
 from torch.utils.data import Dataset, DataLoader
 from torchvision.transforms.v2 import Compose
+
 import data.data_utils as transforms
 
 
-def get_files(path: str):
+def get_files(path: str, model_type: Literal["autoencoder", "segmentor"]):
     """
     Get all file paths in the given directory and its subdirectories.
     """
@@ -17,6 +20,9 @@ def get_files(path: str):
             if file.startswith("window"):
                 sample["image"] = os.path.join(root, file)
                 sample["label"] = os.path.join(root, file.replace("window", "label"))
+                if model_type == "segmentor":
+                    sample["mls_label"] = os.path.join(root, file.replace("window", "midline_label"))
+
                 file_paths.append(sample)
 
     return file_paths
@@ -40,22 +46,34 @@ class BrainDataset(Dataset):
 
 
 def get_loader(
-        data_dir: str, test_mode: bool, n_classes: int, to_one_hot_y: bool, roi_x, roi_y, batch_size, num_workers, with_label=True,
+        data_dir: str | List[str], test_mode: bool, n_classes: int, to_one_hot_y: bool, roi_x, roi_y, batch_size, num_workers,
+        model_type: Literal["autoencoder", "segmentor"], with_label=True,
     ) -> DataLoader:
 
-    samples_paths = get_files(data_dir)
+    if isinstance(data_dir, str):
+        data_dir = [data_dir]
+    samples_paths = []
+    for dir in data_dir:
+        samples_paths.extend(get_files(dir, model_type=model_type))
+
     if with_label:
-        keys = ["image", "label"]
+        if model_type == "autoencoder":
+            keys = ["image", "label"]
+            resize_mode = "constant"
+        else: # "segmentor"
+            keys = ["image", "label", "mls_label"]
+            resize_mode = "flex"
     else:
         keys = ["image"]
+        resize_mode = "constant"
 
     if test_mode:
         transform = Compose(
             [
                 transforms.LoadImaged(keys=keys, n_classes=n_classes, to_one_hot_y=to_one_hot_y),
-                transforms.WindowClipd(keys=keys, window_min=-50, window_max=150),
+                transforms.WindowClipd(keys="image", window_min=-50, window_max=150),
                 transforms.SpatialSquareAutoPadd(keys=keys, safe_margin=0),
-                transforms.SpatialResize(keys=keys, spatial_size=(roi_x, roi_y)),
+                transforms.SpatialResize(keys=keys, spatial_size=(roi_x, roi_y), mode=resize_mode),
                 transforms.NormalizeIntensityd(keys="image", nonzero=True, channel_wise=False),
                 transforms.ToTensord(keys=keys),
             ]
@@ -64,9 +82,9 @@ def get_loader(
         transform = Compose(
             [
                 transforms.LoadImaged(keys=keys, n_classes=n_classes, to_one_hot_y=to_one_hot_y),
-                transforms.WindowClipd(keys=keys, window_min=-50, window_max=150),
+                transforms.WindowClipd(keys="image", window_min=-50, window_max=150),
                 transforms.SpatialSquareAutoPadd(keys=keys, safe_margin=0),
-                transforms.SpatialResize(keys=keys, spatial_size=(roi_x, roi_y)),
+                transforms.SpatialResize(keys=keys, spatial_size=(roi_x, roi_y), mode=resize_mode),
                 transforms.SpatialPadd(keys=keys, margin=20),
                 transforms.RandSpatialCropd(keys=keys, roi_size=(roi_x, roi_y), random_center=True, random_size=False),
                 transforms.RandFlipd(keys=keys, prob=0.5, spatial_axis=0),

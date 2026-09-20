@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import Dict, Union, Tuple, Sequence
+from typing import Dict, Union, Tuple, Sequence, Literal
 import nibabel as nib
 import numpy as np
 from numpy.typing import NDArray, ArrayLike, DTypeLike
@@ -32,15 +32,21 @@ class LoadImaged:
                 data[key] = img
                 data["affine"] = aff
                 data["id"] = str(Path(value).parent.name)
-            else: # key == "label"
-                img, aff = self._load_nifti(value, np.float32)
-                if not self.to_one_hot_y:
-                    data[key] = img[np.newaxis, ...] # Add channel dimension 
-                else:
+            elif key == "label": 
+                lebel, aff = self._load_nifti(value, np.float32)
+                if self.to_one_hot_y:
                     # Label to one-hot (N_classe, H, W)
-                    label = img.astype(np.int64)
+                    label = lebel.astype(np.int64)
                     one_hot = np.eye(self.n_classes, dtype=np.uint8)[label]
                     data[key] = np.moveaxis(one_hot, -1, 0)
+
+                    np.testing.assert_array_equal(label, np.argmax(data[key], axis=0))
+                else:
+                    data[key] = img[np.newaxis, ...] # Add channel dimension 
+                    
+            else: # "mls_label"
+                mls_label, aff = self._load_nifti(value, np.float32)
+                data[key] = mls_label.transpose((2, 0, 1))
 
         return data
 
@@ -300,6 +306,7 @@ class SpatialResize:
         self,
         keys,
         spatial_size: Sequence[int],
+        mode: Literal["constant", "flex"],
     ):
         """
         Resize spatial dimensions to (H, W).
@@ -324,6 +331,7 @@ class SpatialResize:
             Label: (H, W)
         """
         self.keys = keys if isinstance(keys, (list, tuple)) else [keys]
+        self.mode = mode
 
         if len(spatial_size) != 2:
             raise ValueError(
@@ -348,7 +356,7 @@ class SpatialResize:
         # PIL expects (W, H)
         interpolation = (
             Image.Resampling.NEAREST
-            if mode == "label"
+            if mode == "label" or mode == "mls_label"
             else Image.Resampling.BILINEAR
         )
 
@@ -376,8 +384,12 @@ class SpatialResize:
         for key in self.keys:
             if key not in data:
                 raise KeyError(f"Key '{key}' not found in data")
+            if self.mode == "constant":
+                resize_mode = "image"
+            else:
+                resize_mode = key
 
-            data[key] = self._resize(data[key], mode="image")
+            data[key] = self._resize(data[key], mode=resize_mode)
 
         return data
     
