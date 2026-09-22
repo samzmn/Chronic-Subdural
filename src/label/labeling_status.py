@@ -39,7 +39,7 @@ def create_csv_file(dataset_dir = Path(r"./dataset/nifti"), output_dir = Path(r"
                 "ScanID": scan_dir.name,
                 "exported": brain_exists,
                 "Labeled": labeled,
-                "Status": "Labeled" if labeled else "Not labeled",
+                "Status": "Labeled" if labeled else "Not",
                 # "SegmentationPath": str(seg_file.resolve()) if labeled else "",
                 "LastChecked": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             })
@@ -75,23 +75,34 @@ def create_csv_file(dataset_dir = Path(r"./dataset/nifti"), output_dir = Path(r"
 
     print("=" * 50)
     print("Dataset Summary")
-    print(f"Total number of patients: {n_patients}")
-    print(f"Total scans        : {total}")
+    print(f"Name                       {dataset_dir.name}")
+    print(f"Total patients             {n_patients}")
+    print(f"Total scans                {total}")
     print("=" * 50)
-    print(f"Labeled scans      : {labeled}")
-    print(f"Unlabeled scans    : {unlabeled}")
-    print(f"Labeling Progress  : {progress:.2f}%")
+    print(f"Labeled scans              {labeled}")
+    print(f"Unlabeled scans            {unlabeled}")
+    print(f"Labeling Progress          {progress:.2f}%")
     print("=" * 50)
-    print(f"exported dicoms    : {exported}")
-    print(f"unxported dicoms   : {unexported}")
-    print(f"exporting progress : {export_progress:.2f}%")
+    print(f"exported dicoms            {exported}")
+    print(f"unxported dicoms           {unexported}")
+    print(f"exporting progress         {export_progress:.2f}%")
     print("=" * 50)
-
-    print(f"\nSaved:")
+    print(f"Saved:")
     print(f"  {all_scans_csv}")
     print(f"  {unlabeled_csv}")
+    print()
+    return labeled, unlabeled
+
 
 if __name__ == "__main__":
     # create_csv_file(Path("/media/sam-zmn/dr shahmaghz/4- Medical/CSDH-nifti"), Path("/media/sam-zmn/dr shahmaghz/4- Medical/CSDH-nifti"))
-    create_csv_file()
+    labeled1, unlabeled1 = create_csv_file(Path("./dataset/nifti-1"), Path("./dataset/nifti-1"))
+    # labeled4, unlabeled4 = create_csv_file(Path("./dataset/nifti-4"), Path("./dataset/nifti-4"))
+    labeled3, unlabeled3 = create_csv_file(Path("./dataset/nifti-3"), Path("./dataset/nifti-3"))
+    labeled2, unlabeled2 = create_csv_file(Path("./dataset/nifti-2"), Path("./dataset/nifti-2"))
     
+    total_labeled = labeled1 + labeled2 + labeled3
+    total_unlabeled = unlabeled1 + unlabeled2 + unlabeled3
+    print("Total modalities: ", total_labeled + total_unlabeled)
+    print("Tolal labeled: ", total_labeled)
+    print("Tolal unlabeled: ", total_unlabeled)
