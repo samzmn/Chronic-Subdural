@@ -32,7 +32,6 @@ def train_epoch(model: nn.Module,
 
     for idx, batch_data in enumerate(loader):
         data, target = batch_data["image"], batch_data["label"]
-        # print(f"{data.shape=}, {target.shape=}")
         data, target = data.to(device, non_blocking=True), target.to(device, non_blocking=True)
 
         optimizer.zero_grad()
