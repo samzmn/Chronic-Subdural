@@ -822,7 +822,7 @@ class CombinedReconstructionLoss(nn.Module):
         )
 
 
-class CombinedSegmentationLoss(nn.Module):
+class CombinedDiceCrossEntropyLoss(nn.Module):
 
     def __init__(
         self,
@@ -854,7 +854,7 @@ class CombinedSegmentationLoss(nn.Module):
         # logits  [B,C,H,W]
         # target  [B,H,W]
         if target.ndim == 4:
-            target_ce = target[:, 0]
+            target_ce = torch.argmax(target, dim=1)
         else:
             target_ce = target
 
@@ -868,4 +868,49 @@ class CombinedSegmentationLoss(nn.Module):
             +
             self.ce_weight * ce
         )
-    
+
+class CombinedDiceBCEWithLogitsLoss(nn.Module):
+    def __init__(
+        self,
+        dice_loss: nn.Module,
+        dice_weight: float = 0.5,
+        bce_weight: float = 0.5,
+    ):
+        super().__init__()
+
+        self.dice_loss = dice_loss
+
+        self.dice_weight = dice_weight
+        self.bce_weight = bce_weight
+
+        self.bce = nn.BCEWithLogitsLoss()
+
+    def forward(
+        self,
+        logits,
+        target,
+    ):
+
+        dice = self.dice_loss(
+            logits,
+            target,
+        )
+
+        # CrossEntropyLoss expects:
+        # logits  [B,C,H,W]
+        # target  [B,C,H,W]
+        # if target.ndim == 4:
+        #     target_ce = torch.argmax(target, dim=1)
+        # else:
+        #     target_ce = target
+
+        bce = self.bce(
+            logits,
+            target,
+        )
+
+        return (
+            self.dice_weight * dice
+            +
+            self.bce_weight * bce
+        )
