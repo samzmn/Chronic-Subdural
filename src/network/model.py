@@ -4,8 +4,8 @@ import torch.nn.functional as F
 from typing import List, Optional, Tuple
 
 from network.conv_encoder import ResidualCNNEncoder, CNNEncoderStage
-from network.conv_decoder import ResidualDecoder, ResidualDecoderStage, ResidualDecoderStage2, ResidualDecoderBlock
-from network.conv_utils import CNNTransformerFusion
+from network.conv_decoder import ResidualDecoder, ResidualDecoderStage, ResidualDecoderStage2, ResidualDecoderBlock, FusionResidualDecoderBlock
+from network.conv_utils import CNNTransformerFusion, ResidualBlock
 from network.swin import LightweightSwinV2PureEncoder, SwinV2Stage
 
 
@@ -58,7 +58,7 @@ class BaseUNetAutoEncoder(nn.Module):
         return logits
 
     
-class SwinSeperatedResidualUNet(nn.Module):
+class SwinSeperatedResidualUNetAE(nn.Module):
     """
     Complete architecture.
 
@@ -106,16 +106,16 @@ class SwinSeperatedResidualUNet(nn.Module):
         swin_heads=8,
         window_size=7,
         norm="instance",
+        as_segmentor=False,
     ):
         super().__init__()
+        self.as_segmentor = as_segmentor
 
         self.encoder1 = CNNEncoderStage(in_channels, base_channels, norm=norm, downsample=True)
         self.encoder2 = CNNEncoderStage(base_channels, base_channels * 2, norm=norm)
         self.encoder3 = CNNEncoderStage(base_channels * 2, base_channels * 4, norm=norm)
         self.encoder4 = CNNEncoderStage(base_channels * 4, base_channels * 8, norm=norm)
         self.encoder5 = CNNEncoderStage(base_channels * 8, base_channels * 16, norm=norm)
-        # self.encoder6 = CNNEncoderStage(base_channels * 16, base_channels * 32, norm=norm)
-        # self.encoder7 = CNNEncoderStage(base_channels * 32, base_channels * 32, norm=norm)
 
         self.swin = LightweightSwinV2PureEncoder(
             in_channels=in_channels,
@@ -132,8 +132,6 @@ class SwinSeperatedResidualUNet(nn.Module):
             norm=norm,
         )
 
-        # self.decoder7 = ResidualDecoderBlock(base_channels * 32, base_channels * 32, norm=norm)
-        # self.decoder6 = ResidualDecoderBlock(base_channels * 64, base_channels * 32, norm=norm)
         self.decoder5 = ResidualDecoderBlock(base_channels, base_channels * 16, norm=norm)
         self.decoder4 = ResidualDecoderBlock(base_channels * 16, base_channels * 8, norm=norm)
         self.decoder3 = ResidualDecoderBlock(base_channels * 8, base_channels * 4, norm=norm)
@@ -146,6 +144,34 @@ class SwinSeperatedResidualUNet(nn.Module):
             kernel_size=1,
         )
 
+        if as_segmentor:
+            self.mls_out = nn.Conv2d(
+                base_channels, 
+                2, 
+                kernel_size=1
+            )
+
+    def freeze_encoders(self,):
+        for encoder in [self.encoder1, self.encoder2, self.encoder3, self.encoder4, self.encoder5]:
+            for param in encoder.parameters():
+                param.requires_grad = False
+
+        for layer in self.swin.children():
+            for param in layer.parameters():
+                param.requires_grad = False
+
+    def freeze_heads(self, main_head: bool=False, midline_head: bool=False):
+        if main_head and midline_head:
+            raise ValueError("Both heads cant be False at the same time!")
+
+        if main_head:
+            for param in self.out.parameters():
+                param.requires_grad = False
+
+        if midline_head and self.as_segmentor:
+            for param in self.mls_out.parameters():
+                param.requires_grad = False
+
     def forward(
         self,
         x,
@@ -153,35 +179,24 @@ class SwinSeperatedResidualUNet(nn.Module):
     ):
 
         # CNN encoder
-        f1 = self.encoder1(x)
-        encoded = self.encoder2(f1)
+        encoded = self.encoder1(x)
+        encoded = self.encoder2(encoded)
         encoded = self.encoder3(encoded)
         encoded = self.encoder4(encoded)
         encoded = self.encoder5(encoded)
-        # encoded = self.encoder6(encoded)
-        # encoded = self.encoder7(encoded)
 
-        # print("encoded shape", encoded.shape)
-        # Swin
+        # Swin encoder
         if return_attention:
             swin_features, atten_maps = self.swin(x) # BCHW -> BHWC
         else:
             swin_features = self.swin(x) # BCHW -> BHWC
 
-        # print("swin encoded shape", swin_features[-1].shape)
         # CNN + Swin fusion
         fused = self.fusion(
             encoded,
             swin_features[-1],
         )
-        # print("fused shape", fused.shape)
-        # Residual decoder
-        # decoded = self.decoder(
-        #     fused,
-        #     cnn_features,
-        # )
-        # decoded = self.decoder7(fused)
-        # decoded = self.decoder6(fused)
+        
         decoded = self.decoder5(fused)
         decoded = self.decoder4(decoded)
         decoded = self.decoder3(decoded)
@@ -190,14 +205,19 @@ class SwinSeperatedResidualUNet(nn.Module):
         
         logits = self.out(decoded)
 
-        # Output
+        if self.as_segmentor:
+            mls_logits = self.mls_out(decoded)
+            if return_attention:
+                return logits, mls_logits, atten_maps
+            return logits, mls_logits
+        
         if return_attention:
-            logits, atten_maps
+            return logits, atten_maps
 
         return logits
 
 
-class SwinMixedResidualUNet(nn.Module):
+class SwinMixedResidualUNetAE(nn.Module):
     def __init__(self,
         in_channels,
         n_classes=4,
@@ -305,7 +325,7 @@ class SwinMixedResidualUNet(nn.Module):
         return self.out(Z)
 
 
-class SwinPyramidResidualUNet(nn.Module):
+class SwinPyramidResidualUNetAE(nn.Module):
     def __init__(self,
         in_channels,
         n_classes=4,
@@ -464,8 +484,277 @@ class SwinPyramidResidualUNet(nn.Module):
         return self.out(decoded)
 
 
+class SwinSeperatedResidualUNetSegmentor(nn.Module):
+
+    def __init__(
+        self,
+        in_channels,
+        n_classes=4,
+        base_channels=32,
+        swin_depth=2,
+        window_size=7,
+        norm="instance",
+    ):
+        super().__init__()
+
+        self.encoder1 = CNNEncoderStage(in_channels, base_channels, norm=norm, downsample=True)
+        self.encoder2 = CNNEncoderStage(base_channels, base_channels * 2, norm=norm)
+        self.encoder3 = CNNEncoderStage(base_channels * 2, base_channels * 4, norm=norm)
+        self.encoder4 = CNNEncoderStage(base_channels * 4, base_channels * 8, norm=norm)
+        self.encoder5 = CNNEncoderStage(base_channels * 8, base_channels * 16, norm=norm)
+
+        self.swin = LightweightSwinV2PureEncoder(
+            in_channels=in_channels,
+            embed_dim=base_channels,
+            depths=(swin_depth, swin_depth, swin_depth, swin_depth, swin_depth),
+            num_heads=(4, 4, 8, 16, 32),
+            window_size=window_size,
+        )
+
+        self.decoder5 = FusionResidualDecoderBlock(base_channels * 16, base_channels * 8, norm=norm)
+        self.decoder4 = FusionResidualDecoderBlock(base_channels * 8, base_channels * 4, norm=norm)
+        self.decoder3 = FusionResidualDecoderBlock(base_channels * 4, base_channels * 2, norm=norm)
+        self.decoder2 = FusionResidualDecoderBlock(base_channels * 2, base_channels * 1, norm=norm)
+        self.decoder1 = FusionResidualDecoderBlock(base_channels * 1, base_channels, norm=norm)
+
+        self.out = nn.Conv2d(
+            base_channels,
+            n_classes,
+            kernel_size=1,
+        )
+
+        self.ml_out = nn.Conv2d(
+            base_channels,
+            2,
+            kernel_size=1,
+        )
+
+    def freeze_encoders(self,):
+        for encoder in [self.encoder1, self.encoder2, self.encoder3, self.encoder4, self.encoder5]:
+            for param in encoder.parameters():
+                param.requires_grad = False
+
+        for layer in self.swin.children():
+            for param in layer.parameters():
+                param.requires_grad = False
+
+    def freeze_heads(self, main_head: bool=False, midline_head: bool=False):
+        if main_head and midline_head:
+            raise ValueError("Both heads cant be False at the same time!")
+
+        if main_head:
+            for param in self.out.parameters():
+                param.requires_grad = False
+
+        if midline_head:
+            for param in self.ml_out.parameters():
+                param.requires_grad = False
+
+    def freeze_decoders(self,):
+        for decoder in [self.decoder1, self.decoder2, self.decoder3, self.decoder4, self.decoder5]:
+            for param in decoder.parameters():
+                param.requires_grad = False
+
+    def forward(
+        self,
+        x,
+        return_attention=False,
+    ):
+
+        # CNN encoder
+        encoded1 = self.encoder1(x)
+        encoded2 = self.encoder2(encoded1)
+        encoded3 = self.encoder3(encoded2)
+        encoded4 = self.encoder4(encoded3)
+        encoded5 = self.encoder5(encoded4)
+        
+        # Swin encoder
+        if return_attention:
+            swin_features, atten_maps = self.swin(x) # BCHW -> BHWC
+        else:
+            swin_features = self.swin(x) # BCHW -> BHWC
+
+        x = torch.zeros_like(encoded5)
+        
+        decoded = self.decoder5(x, swin_features[-1], encoded5)
+        decoded = self.decoder4(decoded, swin_features[-2], encoded4)
+        decoded = self.decoder3(decoded, swin_features[-3], encoded3)
+        decoded = self.decoder2(decoded, swin_features[-4], encoded2)
+        decoded = self.decoder1(decoded, swin_features[-5], encoded1)
+
+        
+        logits = self.out(decoded)
+        ml_logits = self.ml_out(decoded)
+        
+        if return_attention:
+            return logits, ml_logits, atten_maps
+
+        return logits, ml_logits
+
+
+class SwinResidualUNetDeepSegmentor(nn.Module):
+
+    def __init__(
+        self,
+        in_channels,
+        n_classes=4,
+        base_channels=32,
+        swin_depth=2,
+        window_size=7,
+        norm="instance",
+    ):
+        super().__init__()
+
+        self.encoder1 = CNNEncoderStage(in_channels, base_channels, norm=norm, downsample=True)
+        self.encoder11 = CNNEncoderStage(base_channels, base_channels, norm=norm, downsample=False)
+        self.encoder2 = CNNEncoderStage(base_channels, base_channels * 2, norm=norm, downsample=True)
+        self.encoder21 = CNNEncoderStage(base_channels * 2, base_channels * 2, norm=norm, downsample=False)
+        self.encoder3 = CNNEncoderStage(base_channels * 2, base_channels * 4, norm=norm, downsample=True)
+        self.encoder31 = CNNEncoderStage(base_channels * 4, base_channels * 4, norm=norm, downsample=False)
+        self.encoder4 = CNNEncoderStage(base_channels * 4, base_channels * 8, norm=norm, downsample=True)
+        self.encoder41 = CNNEncoderStage(base_channels * 8, base_channels * 8, norm=norm, downsample=False)
+        self.encoder5 = CNNEncoderStage(base_channels * 8, base_channels * 16, norm=norm, downsample=True)
+        self.encoder51 = CNNEncoderStage(base_channels * 16, base_channels * 16, norm=norm, downsample=False)
+
+        self.swin = LightweightSwinV2PureEncoder(
+            in_channels=in_channels,
+            embed_dim=base_channels,
+            depths=(swin_depth, swin_depth, swin_depth, swin_depth, swin_depth),
+            num_heads=(4, 4, 8, 16, 32),
+            window_size=window_size,
+        )
+
+        self.decoder5 = FusionResidualDecoderBlock(base_channels * 16, base_channels * 8, norm=norm)
+        self.decoder51 = FusionResidualDecoderBlock(base_channels * 8, base_channels * 8, norm=norm, up_sample=False)
+        self.decoder4 = FusionResidualDecoderBlock(base_channels * 8, base_channels * 4, norm=norm)
+        self.decoder41 = FusionResidualDecoderBlock(base_channels * 4, base_channels * 4, norm=norm, up_sample=False)
+        self.decoder3 = FusionResidualDecoderBlock(base_channels * 4, base_channels * 2, norm=norm)
+        self.decoder31 = FusionResidualDecoderBlock(base_channels * 2, base_channels * 2, norm=norm, up_sample=False)
+        self.decoder2 = FusionResidualDecoderBlock(base_channels * 2, base_channels * 1, norm=norm)
+        self.decoder21 = FusionResidualDecoderBlock(base_channels * 1, base_channels * 1, norm=norm, up_sample=False)
+        self.decoder1 = FusionResidualDecoderBlock(base_channels * 1, base_channels, norm=norm)
+        self.decoder11 = FusionResidualDecoderBlock(base_channels, base_channels, norm=norm, up_sample=False)
+
+        self.out = nn.Conv2d(
+            base_channels,
+            n_classes,
+            kernel_size=1,
+        )
+
+        self.ml_out = nn.Conv2d(
+            base_channels,
+            2,
+            kernel_size=1,
+        )
+
+    def freeze_encoders(self,):
+        for encoder in [self.encoder1, self.encoder2, self.encoder3, self.encoder4, self.encoder5]:
+            for param in encoder.parameters():
+                param.requires_grad = False
+
+        for layer in self.swin.children():
+            for param in layer.parameters():
+                param.requires_grad = False
+
+    def freeze_heads(self, main_head: bool=False, midline_head: bool=False):
+        if main_head and midline_head:
+            raise ValueError("Both heads cant be False at the same time!")
+
+        if main_head:
+            for param in self.out.parameters():
+                param.requires_grad = False
+
+        if midline_head:
+            for param in self.ml_out.parameters():
+                param.requires_grad = False
+
+    def freeze_decoders(self,):
+        for decoder in [self.decoder1, self.decoder2, self.decoder3, self.decoder4, self.decoder5]:
+            for param in decoder.parameters():
+                param.requires_grad = False
+
+    def forward(
+        self,
+        x,
+        return_attention=False,
+    ):
+
+        # CNN encoder
+        encoded = self.encoder1(x)
+        encoded1 = self.encoder11(encoded)
+        encoded = self.encoder2(encoded1)
+        encoded2 = self.encoder21(encoded)
+        encoded = self.encoder3(encoded2)
+        encoded3 = self.encoder31(encoded)
+        encoded = self.encoder4(encoded3)
+        encoded4 = self.encoder41(encoded)
+        encoded = self.encoder5(encoded4)
+        encoded5 = self.encoder51(encoded)
+        
+        # Swin encoder
+        if return_attention:
+            swin_features, atten_maps = self.swin(x) # BCHW -> BHWC
+        else:
+            swin_features = self.swin(x) # BCHW -> BHWC
+
+        x = torch.zeros_like(encoded5)
+        
+        decoded = self.decoder5(x, swin_features[-1], encoded5)
+        decoded = self.decoder51(decoded)
+        decoded = self.decoder4(decoded, swin_features[-2], encoded4)
+        decoded = self.decoder41(decoded)
+        decoded = self.decoder3(decoded, swin_features[-3], encoded3)
+        decoded = self.decoder31(decoded)
+        decoded = self.decoder2(decoded, swin_features[-4], encoded2)
+        decoded = self.decoder21(decoded)
+        decoded = self.decoder1(decoded, swin_features[-5], encoded1)
+        decoded = self.decoder11(decoded)
+        
+        logits = self.out(decoded)
+        ml_logits = self.ml_out(decoded)
+
+        if return_attention:
+            return logits, ml_logits, atten_maps
+
+        return logits, ml_logits
+
+
+def test_sep_segmentor(base_channels=16):
+    model = SwinSeperatedResidualUNetSegmentor(
+        in_channels=5,
+        n_classes=5,
+        base_channels=base_channels,
+        swin_depth=2,
+        window_size=7,
+    )
+
+    if not torch.cuda.is_available():
+        raise RuntimeError(
+            "CUDA was requested but is not available."
+        )
+    device = torch.device("cuda:0")
+    
+    model.to(device)
+    model.eval()
+
+    total_trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    print("Total trainable parameters count", total_trainable_params)
+    total_params = sum(p.numel() for p in model.parameters())
+    print("Total parameters count", total_params)
+
+    x = torch.randn(
+        2, 5, 256, 256,
+        device=device
+    )
+
+    print("in", x.device, x.dtype, x.shape)
+    out = model(x)
+
+    print("out ", out.shape)
+
+
 def test_separated(base_channels=16):
-    model = SwinSeperatedResidualUNet(
+    model = SwinSeperatedResidualUNetAE(
         in_channels=5,
         n_classes=1,
         base_channels=base_channels,
@@ -493,14 +782,14 @@ def test_separated(base_channels=16):
         device=device
     )
 
-    print(x.device, x.dtype, x.shape)
+    print("in", x.device, x.dtype, x.shape)
     out = model(x)
 
-    print(out.shape)
+    print("out ", out.shape)
 
 
 def test_mixed():
-    model = SwinMixedResidualUNet(
+    model = SwinMixedResidualUNetAE(
         in_channels=5,
         n_classes=4,
         base_channels=32,
@@ -532,7 +821,7 @@ def test_mixed():
 
 
 def test_pyramid():
-    model = SwinPyramidResidualUNet(
+    model = SwinPyramidResidualUNetAE(
         in_channels=5,
         n_classes=1,
         base_channels=16,

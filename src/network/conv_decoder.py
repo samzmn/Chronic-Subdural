@@ -239,4 +239,73 @@ class ResidualDecoderBlock(nn.Module):
         x = self.refine1(x)
 
         return self.refine2(x)
+
+
+class FusionResidualDecoderBlock(nn.Module):
+
+    def __init__(
+        self,
+        in_channels,
+        out_channels,
+        norm="instance",
+        up_sample=True,
+        deeper=True,
+    ):
+        super().__init__()
+
+        self.up_sample = up_sample
+        self.deeper = deeper
+
+        if up_sample:
+            self.fuse = ResidualBlock(
+                in_channels * 2,
+                in_channels,
+                norm=norm,
+            )
+
+            self.up = nn.ConvTranspose2d(
+                in_channels,
+                out_channels,
+                kernel_size=2,
+                stride=2,
+            )
+
+        self.refine1 = ResidualBlock(
+            in_channels=out_channels if up_sample else in_channels,
+            out_channels=out_channels,
+            norm=norm,
+        )
+        if deeper:
+            self.refine2 = ResidualBlock(
+                out_channels,
+                out_channels,
+                norm=norm,
+            )
+
+    def forward(
+        self,
+        x,
+        swin_features=None,
+        cnn_features=None
+    ):
+
+        if self.up_sample:
+            fused = torch.cat(
+                [
+                    cnn_features,
+                    swin_features,
+                ],
+                dim=1,
+            )
+
+            fused = self.fuse(fused)
+
+            x += fused
+            x = self.up(x)
+
+        # skip = x
+        if self.deeper:
+            x = self.refine2(x)
+        # torch.testing.assert_close(skip, x) # AssertionError: Tensor-likes are not close!
+        return self.refine1(x)
     
