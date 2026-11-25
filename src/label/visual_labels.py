@@ -11,7 +11,7 @@ def visualize_label(
     label_path,
     window_min=-50,
     window_max=100,
-    alpha=0.55,
+    opacity=0.55,
     figsize=(8, 8),
 ):
     """
@@ -28,15 +28,17 @@ def visualize_label(
         2 = class 2
         ...
     """
-
+    global alpha
+    alpha = opacity
     # ============================================================
     # Load NIfTI files
     # ============================================================
     print(f"\nVisualizing Case: {Path(ct_path).parent}")
 
     ct_nii = nib.load(ct_path)
+    ct_nii = nib.as_closest_canonical(ct_nii)
     label_nii = nib.load(label_path)
-
+    label_nii = nib.as_closest_canonical(label_nii)
     ct = ct_nii.get_fdata()
     label = label_nii.get_fdata()
 
@@ -70,12 +72,9 @@ def visualize_label(
 
     classes = np.unique(label)
 
-    print("\nClasses present:")
-    print(classes)
-
+    print("\nClasses present:", classes)
     # Number of classes
     n_classes = int(label.max()) + 1
-
     print("Number of possible classes:", n_classes)
 
     # ============================================================
@@ -85,16 +84,20 @@ def visualize_label(
     # Classes 1...N get different colors.
     # ============================================================
     base_colors = [
-        "red",
-        "lime",
-        "cyan",
         "yellow",
+        "red",
+        "deepskyblue",
+        "cyan",
+        "purple",
+        "white",
+        "green",
+        "pink",
+        
+        "lime",
         "magenta",
         "orange",
-        "deepskyblue",
         "purple",
-        "pink",
-        "green",
+        
     ]
 
     # Repeat colors if there are more than 10 classes
@@ -119,6 +122,7 @@ def visualize_label(
     # ============================================================
     # Initial slice
     # ============================================================
+    global slice_idx
     slice_idx = n_slices // 2
 
     # ============================================================
@@ -141,9 +145,9 @@ def visualize_label(
     # ============================================================
     # Update function
     # ============================================================
-    def update(slice_idx):
-
-        slice_idx = int(slice_idx)
+    def update(idx):
+        global slice_idx
+        slice_idx = int(idx)
 
         ax.clear()
         legend_ax.clear()
@@ -263,6 +267,26 @@ def visualize_label(
 
     slider.on_changed(update)
 
+    slider_alpha_ax = fig.add_axes(
+        [0.15, 0.02, 0.60, 0.035]
+    )
+
+    slider_alpha = Slider(
+        slider_alpha_ax,
+        "Opacity",
+        0,
+        100,
+        valinit=alpha * 100,
+        valstep=1,
+    )
+
+    def update_alpha(a):
+        global alpha
+        alpha = a / 100
+        update(slice_idx)
+
+    slider_alpha.on_changed(update_alpha)
+    
     plt.show()
 
 
@@ -277,13 +301,13 @@ def visualize_dataset(dataset_dir:str):
             brain_path = case / "brain.nii.gz"
             label_path = case / "label.nii.gz"
 
-            visualize_label(brain_path, label_path, alpha=0.1)
+            visualize_label(brain_path, label_path, opacity=0.1)
 
 if __name__ == "__main__":
-    visualize_label(
-        "./dataset/test_labeling/3865559/post1/brain.nii.gz",
-        "./dataset/test_labeling/3865559/post1/label.nii.gz",
-        alpha=0.1,
-    )
+    # visualize_label(
+    #     "./dataset/test_labeling/3865559/post1/brain.nii.gz",
+    #     "./dataset/test_labeling/3865559/post1/label.nii.gz",
+    #     alpha=0.1,
+    # )
 
-    visualize_dataset("./dataset/nifti-1")
+    visualize_dataset("./dataset/nifti-3")

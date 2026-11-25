@@ -7,7 +7,7 @@ def rename(path: Path, check: bool=True):
     for dir in path.iterdir():
         for patient in dir.iterdir():
             for modality in patient.iterdir():
-                if str(modality.name).endswith(".nii.gz"):
+                if str(modality.name).endswith("Brain.nii.gz"):
                     print(str(modality.parent / modality.name))
                     print(str(modality.parent / "brain.nii.gz"))
                     if not check:
@@ -17,7 +17,7 @@ def rename(path: Path, check: bool=True):
 
 def main():
     path = Path("./dataset/nifti-2")
-    path = Path(r"/home/sam-zmn/Downloads/Telegram Desktop/Zip5 c")
+    path = Path(r"/media/sam-zmn/DEV/AI/Projects/Chronic-Subdural/dataset/temp/My labels")
 
     rename(path, check=True)
     rename(path, check=False)

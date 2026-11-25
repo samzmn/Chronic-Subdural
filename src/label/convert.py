@@ -715,6 +715,12 @@ def process_dataset(
 if __name__ == "__main__":
 
     dataset_root = r"./dataset/nifti-1"
+    dataset_root = r"./dataset/nifti-2"
+    dataset_root = r"./dataset/nifti-3"
+    dataset_root = r"./dataset/nifti-4"
+    dataset_root = r"./dataset/nifti-5"
+    dataset_root = r"./dataset/nifti-6"
+    # dataset_root = r"./dataset/nifti-nl"
 
     process_dataset(
         dataset_root=dataset_root,
