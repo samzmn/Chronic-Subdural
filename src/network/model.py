@@ -641,14 +641,16 @@ class SwinResidualUNetDeepSegmentor(nn.Module):
             kernel_size=1,
         )
 
-        self.ml_out = nn.Conv2d(
-            base_channels,
-            2,
-            kernel_size=1,
+        self.ml_out = nn.Sequential(
+            nn.Conv2d(base_channels, base_channels, kernel_size=3, padding=1),
+            nn.Conv2d(base_channels, base_channels, kernel_size=3, padding=1),
+            nn.Conv2d(base_channels, base_channels, kernel_size=3, padding=1),
+            nn.Conv2d(base_channels, 2, kernel_size=3, padding=1)
         )
 
     def freeze_encoders(self,):
-        for encoder in [self.encoder1, self.encoder2, self.encoder3, self.encoder4, self.encoder5]:
+        for encoder in [self.encoder1, self.encoder2, self.encoder3, self.encoder4, self.encoder5,
+                        self.encoder11, self.encoder21, self.encoder31, self.encoder41, self.encoder51]:
             for param in encoder.parameters():
                 param.requires_grad = False
 
@@ -669,7 +671,8 @@ class SwinResidualUNetDeepSegmentor(nn.Module):
                 param.requires_grad = False
 
     def freeze_decoders(self,):
-        for decoder in [self.decoder1, self.decoder2, self.decoder3, self.decoder4, self.decoder5]:
+        for decoder in [self.decoder1, self.decoder2, self.decoder3, self.decoder4, self.decoder5,
+                        self.decoder11, self.decoder21, self.decoder31, self.decoder41, self.decoder51]:
             for param in decoder.parameters():
                 param.requires_grad = False
 
