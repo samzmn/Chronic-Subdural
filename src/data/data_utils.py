@@ -8,6 +8,12 @@ import torch
 from PIL import Image
 
 
+def load_nifti(path: str, dtype: np.typing.DTypeLike=np.float32) -> Tuple[NDArray, NDArray]:
+    img = nib.load(path)
+    img: nib.Nifti1Image = nib.as_closest_canonical(img)
+    return img.get_fdata().astype(dtype), img.affine, img.header
+
+
 class LoadImaged:
     def __init__(self, keys, n_classes, to_one_hot_y=True):
         self.keys = keys
@@ -805,159 +811,141 @@ class RandGaussianNoised:
         return data
 
 
-class RandRotated:
-    """
-    Random 90-degree rotation on 3D volumes.
-    """
-
+class SpatialSquarePadd:
     def __init__(
         self,
         keys,
-        prob=0.1,
-        spatial_axes=((0, 1), (1, 2), (0, 2)),
-        max_k=3,
-    ):
-        """
-        spatial_axes: pairs of axes to rotate in 3D.
-        max_k: number of 90-degree steps (1-3).
-        """
-        self.keys = keys if isinstance(keys, (list, tuple)) else [keys]
-        self.prob = prob
-        self.spatial_axes = spatial_axes
-        self.max_k = max_k
-
-    def _rotate90(self, img, k, axes):
-        """
-        90-degree rotation using numpy rot90.
-        """
-
-        # channel-first handling
-        if img.ndim == 4:
-            # (C, H, W, D)
-            rotated = np.empty_like(img)
-
-            for c in range(img.shape[0]):
-                rotated[c] = np.rot90(
-                    img[c],
-                    k=k,
-                    axes=axes,
-                )
-
-            return rotated
-
-        elif img.ndim == 3:
-            return np.rot90(img, k=k, axes=axes)
-
-        else:
-            raise ValueError(f"Unsupported shape {img.shape}")
-
-    def __call__(self, data: Dict):
-        if np.random.random() >= self.prob:
-            return data
-
-        # pick random axis pair and rotation step
-        axes = self.spatial_axes[
-            np.random.randint(len(self.spatial_axes))
-        ]
-
-        k = np.random.randint(1, self.max_k + 1)
-
-        for key in self.keys:
-            data[key] = self._rotate90(
-                data[key],
-                k=k,
-                axes=axes,
-            )
-
-        return data
-
-
-class SpatialPad:
-    def __init__(
-        self,
-        spatial_size,
+        safe_margin=0,
         mode="constant",
-        constant_values=0,
+        constant_value: float | int | None = None,
     ):
-        self.spatial_size = tuple(spatial_size)
+        self.keys = keys if isinstance(keys, (list, tuple)) else [keys]
+        self.safe_margin = safe_margin
         self.mode = mode
-        self.constant_values = constant_values
+        self.constant_value = constant_value
 
     def _compute_pad_width(self, spatial_shape):
-        """Compute symmetric padding."""
-        pad_width = []
-
-        for current, target in zip(spatial_shape, self.spatial_size):
-            if current >= target:
-                pad_width.append((0, 0))
-                continue
-
-            total_pad = target - current
-            before = total_pad // 2
-            after = total_pad - before
-
-            pad_width.append((before, after))
-
-        return pad_width
-
-    def pad(self, img):
         """
-        Pad an image and return both the padded image and the pad_width.
-
-        Returns
-        -------
-        padded_img : ndarray
-        pad_width : list of tuples
-            Can be passed to `unpad()` to restore the original image.
-        """
-        if img.ndim == 4:
-            # (C, H, W, D)
-            spatial_shape = img.shape[1:]
-            spatial_pad = self._compute_pad_width(spatial_shape)
-            pad_width = [(0, 0)] + spatial_pad
-
-        elif img.ndim == 3:
-            # (H, W, D)
-            spatial_shape = img.shape
-            pad_width = self._compute_pad_width(spatial_shape)
-
-        else:
-            raise ValueError(f"Unsupported shape {img.shape}")
-
-        padded = np.pad(
-            img,
-            pad_width=pad_width,
-            mode=self.mode,
-            constant_values=self.constant_values,
-        )
-
-        return padded, pad_width
-
-    def unpad(self, img, pad_width):
-        """
-        Remove padding previously added by `pad()`.
+        Compute symmetric padding to make the image square.
+        used for transforms in inference time to save padding width and use it to unpad model's output
 
         Parameters
         ----------
-        img : ndarray
-            Padded image.
-        pad_width : list of tuples
-            The pad_width returned by `pad()`.
+        spatial_shape : tuple
+            Spatial shape (H, W).
 
         Returns
         -------
-        ndarray
-            Original unpadded image.
+        tuple
+            ((pad_h_before, pad_h_after),
+             (pad_w_before, pad_w_after))
+
+        Example
+        -------
+        current = (70, 80)
+        target = (80, 80)
+
+        Returns:
+            ((5, 5), (0, 0))
         """
-        slices = []
+        if len(spatial_shape) != 2:
+            raise ValueError(
+                f"Expected a 2D spatial shape (H, W), got {spatial_shape}"
+            )
 
-        for dim_size, (before, after) in zip(img.shape, pad_width):
-            start = before
-            stop = dim_size - after if after > 0 else dim_size
-            slices.append(slice(start, stop))
+        h, w = spatial_shape
 
-        return img[tuple(slices)]
+        if h <= 0 or w <= 0:
+            raise ValueError(
+                f"Spatial dimensions must be positive, got {(h, w)}"
+            )
 
-    def __call__(self, data):
-        return self.pad(data)
+        target = max(h, w)
+
+        # Difference that needs to be added in total.
+        pad_h = target - h
+        pad_w = target - w
+
+        # Split as symmetrically as possible.
+        pad_h_before = pad_h // 2
+        pad_h_after = pad_h - pad_h_before
+
+        pad_w_before = pad_w // 2
+        pad_w_after = pad_w - pad_w_before
+
+        # Add safe margin to all four sides.
+        pad_h_before += self.safe_margin
+        pad_h_after += self.safe_margin
+        pad_w_before += self.safe_margin
+        pad_w_after += self.safe_margin
+
+        return (
+            (pad_h_before, pad_h_after),
+            (pad_w_before, pad_w_after),
+        )
+
+    def _pad(self, img):
+        """
+        Pad an image/label so its spatial dimensions become square.
+
+        Supports:
+            image: (C, H, W), e.g. (5, H, W)
+            label: (H, W)
+        """
+        if img.ndim not in (2, 3):
+            raise ValueError(
+                f"Expected input with shape (H, W) or (C, H, W), "
+                f"got shape {img.shape}"
+            )
+
+        spatial_shape = img.shape[-2:]
+        pad_h, pad_w = self._compute_pad_width(spatial_shape)
+
+        # Nothing to pad.
+        if pad_h == (0, 0) and pad_w == (0, 0):
+            return img, None
+
+        # Build np.pad specification.
+        if img.ndim == 2:
+            pad_width = (
+                pad_h,
+                pad_w,
+            )
+        else:
+            # Don't pad the channel dimension.
+            pad_width = (
+                (0, 0),
+                pad_h,
+                pad_w,
+            )
+
+        # For constant padding, determine the value from the image
+        # if constant_value was not explicitly supplied.
+        if self.mode == "constant":
+            constant_value = self.constant_value
+
+            if constant_value is None:
+                constant_value = np.min(img)
+
+            return np.pad(
+                img,
+                pad_width=pad_width,
+                mode="constant",
+                constant_values=constant_value,
+            ), pad_width
+
+        return np.pad(
+            img,
+            pad_width=pad_width,
+            mode=self.mode,
+        ), pad_width
+
+    def __call__(self, data: Dict):
+        for key in self.keys:
+            if key not in data:
+                raise KeyError(f"Key '{key}' not found in data")
+
+            data[key], data["pad_width"] = self._pad(data[key])
+
+        return data
     

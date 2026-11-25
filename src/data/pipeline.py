@@ -7,16 +7,21 @@ from torch.utils.data import Dataset, DataLoader
 from torchvision.transforms.v2 import Compose
 
 import data.data_utils as transforms
+# import data_utils as transforms
 
 
-def get_files(path: str, model_type: Literal["autoencoder", "segmentor"]):
+def get_files(path: str, model_type: Literal["autoencoder", "segmentor"], only_preop=False):
     """
     Get all file paths in the given directory and its subdirectories.
     """
     file_paths = []
     for root, dirs, files in os.walk(path):
         for file in files:
+            if only_preop and root.find("post") != -1:
+                continue
+
             sample = dict()
+            
             if file.startswith("window"):
                 sample["image"] = os.path.join(root, file)
                 sample["label"] = os.path.join(root, file.replace("window", "label"))
@@ -47,14 +52,14 @@ class BrainDataset(Dataset):
 
 def get_loader(
         data_dir: str | List[str], test_mode: bool, n_classes: int, to_one_hot_y: bool, roi_x, roi_y, batch_size, num_workers,
-        model_type: Literal["autoencoder", "segmentor"], with_label=True,
+        model_type: Literal["autoencoder", "segmentor"], with_label=True, only_preop=False
     ) -> DataLoader:
 
     if isinstance(data_dir, str):
         data_dir = [data_dir]
     samples_paths = []
     for dir in data_dir:
-        samples_paths.extend(get_files(dir, model_type=model_type))
+        samples_paths.extend(get_files(dir, model_type=model_type, only_preop=only_preop))
 
     if with_label:
         if model_type == "autoencoder":
@@ -118,27 +123,97 @@ def get_loader(
     return loader
 
 
+def get_inference_loader(ct_path: str, roi_x, roi_y, batch_size: int = 8, num_workers: int = 0):
+    from data.data_utils import load_nifti
+    from preprocess.crop import largest_component_crop_ct
+    from preprocess.patch import extract_z_windows
+
+    # Load CT
+    ct, affine, header = load_nifti(ct_path)
+
+    # Crop brain region
+    cropped_ct, new_affine = largest_component_crop_ct(ct, affine, safe_margin=0)
+    # cropped_ct = ct
+
+    # Extract 2.5D windows
+    z_space = header.get_zooms()[2]
+    windows, center_indices = extract_z_windows(
+        cropped_ct, z_space, target_z_spacing=4.8, window_size=5
+    )
+
+    files = []
+    for i in range(windows.shape[0]):
+        sample = dict()
+        sample["image"] = np.transpose(windows[i], (2, 0, 1))
+        sample["id"] = center_indices[i]
+        files.append(sample)
+
+    inference_transform = Compose(
+        [
+            transforms.WindowClipd(keys="image", window_min=-50, window_max=150),
+            transforms.SpatialSquarePadd(keys="image", safe_margin=0,),
+            transforms.SpatialResize(keys="image", spatial_size=(roi_x, roi_y), mode="constant",),
+            transforms.NormalizeIntensityd(keys="image", nonzero=True, channel_wise=False,),
+            transforms.ToTensord(keys="image"),
+        ]
+    )
+
+    # Dataset
+    dataset = BrainDataset(
+        files,
+        transform=inference_transform,
+    )
+
+    # DataLoader
+    loader = DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        pin_memory=False,
+        persistent_workers=(num_workers > 0),
+    )
+
+    metadata = {
+        "original_shape": ct.shape,
+        "cropped_shape": cropped_ct.shape,
+        "cropped_ct": cropped_ct,
+        "original_affine": affine,
+        "cropped_affine": new_affine,
+        "center_indices": center_indices,
+        "z_spacing": z_space,
+    }
+
+    return loader, metadata
+
+
 def test():
     import matplotlib.pyplot as plt
 
-    path = "./dataset/auto_dataset/valid"
+    path = "./dataset/seg_dataset/valid"
 
-    test_loader = get_loader(path, test_mode=True, n_classes=4, to_one_hot_y=False, roi_x=256, roi_y=256, batch_size=4, num_workers=1, with_label=True)
+    train_loader = get_loader(path, False, 5, model_type="segmentor",
+                                  to_one_hot_y=True, roi_x=256, roi_y=256, batch_size=4, num_workers=1, with_label=True, only_preop=True)
 
-    for i, batch in enumerate(test_loader):
-        print(f"Batch {i}:")
-        print(f"batch len: {len(batch['image'])}")
+    return
+
+    for idx, batch_data in enumerate(train_loader):
+        data, target, mls_target = batch_data["image"], batch_data["label"], batch_data["mls_label"]
 
         # Display the slices of the image and label
         # image: (5, W, H)
         # label: (W, H)
-        for image, label in zip(batch["image"], batch["label"]):
+        for image, label, mls_label in zip(data, target, mls_target):
             
             print(f"Image shape: {image.shape}")
             print(f"Label shape: {label.shape}")
+            print(f"MLS Label shape: {mls_label.shape}")
             print(f"Image min: {image.min()}, max: {image.max()}")
+            print(f"Label unique values: {np.unique(label)}")
+            print(f"MLS Label unique values: {np.unique(mls_label)}")
+
             fig, axes = plt.subplots(
-                2, 5,
+                3, 5,
                 figsize=(20, 8)
             )
 
@@ -148,21 +223,23 @@ def test():
                 axes[0, j].set_title(f"Slice {j + 1}")
                 axes[0, j].axis("off")
 
+                axes[1, j].imshow(label[j], cmap="gray")
+                axes[1, j].set_title(["Background", "Brain", "Hem", "V", "Air"][j])
+                axes[1, j].axis("off")
+
+            axes[2, 1].imshow(mls_label[0], cmap="gray")
+            axes[2, 2].imshow(mls_label[1], cmap="gray")
+
             # Hide all axes in the second row
             for j in range(5):
                 axes[1, j].axis("off")
-
-            # Put label under the middle slice (3rd column)
-            axes[1, 2].imshow(label, cmap="gray")
-            axes[1, 2].set_title("Label / Segmentation")
-            axes[1, 2].axis("off")
-
+            
             plt.tight_layout()
             plt.show()
 
         # Remove this if you want to visualize every batch
-        if i == 0:
-            break
+        # if idx == 0:
+        #     break
 
 
 if __name__ == "__main__":
