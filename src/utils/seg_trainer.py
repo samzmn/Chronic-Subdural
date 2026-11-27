@@ -88,7 +88,7 @@ def val_epoch(model: nn.Module,
               max_epochs:int,
               use_amp: bool,
               save_dir: str | Path | None = None,
-) -> Tuple[float, np.typing.NDArray[Any]]:
+) -> Tuple[float, torch.Tensor]:
     
     start_time = time.time()
     model.eval()
@@ -127,7 +127,7 @@ def val_epoch(model: nn.Module,
                 "\rVal {}/{} {}/{}".format(epoch+1, max_epochs, idx+1, len(loader)),
                 f"loss: {run_loss.avg:.3f} ",
                 f"dice: {run_dice.avg.numpy()} ",
-                f"dice mean: {run_dice.avg.numpy().mean()} ",
+                f"dice mean: {run_dice.avg.nanmean().numpy()} ",
                 ", time {:.2f}s".format(time.time() - start_time),
                 end=''
             )
@@ -158,7 +158,7 @@ def val_epoch(model: nn.Module,
             start_time = time.time()
 
     print()
-    return (run_loss.avg, run_dice.avg.numpy())
+    return (run_loss.avg, run_dice.avg)
 
 
 def save_checkpoint(model: nn.Module,
@@ -248,22 +248,15 @@ def run_training(
                 save_dir=f"{logdir}/visualization" if logdir is not None else None,
             )
 
-            print(
-                "Final validation stats {}/{}".format(epoch+1, max_epochs),
-                ", Loss: ",
-                val_loss,
-                ", Dice: ",
-                metric_values,
-                f", Dice Mean: ",
-                metric_values.mean(),
-                ", time {}".format(format_time(time.time() - epoch_time)),
-            )
-
             if writer is not None:
                 writer.add_scalar("Mean_Val_Loss", val_loss, epoch)
-                writer.add_scalar("Mean_Val_Dice", metric_values.mean(), epoch)
-                for i, class_name in enumerate(["BG", "brain", "hematom", "ventricles", "air"]):
-                    writer.add_scalar(f"mean_val_{class_name}", metric_values[i], epoch)
+                writer.add_scalar("Mean_Val_Dice", metric_values.nanmean().numpy(), epoch)
+                if head_to_train == "main":
+                    for i, class_name in enumerate(["BG", "brain", "hematom", "ventricles", "air"]):
+                        writer.add_scalar(f"mean_val_{class_name}", metric_values[i].numpy(), epoch)
+                else:
+                    for i, class_name in enumerate(["SML", "VML"]):
+                        writer.add_scalar(f"mean_val_{class_name}", metric_values[i].numpy(), epoch)
 
             if val_loss < val_min_loss:
                 print("new best ({:.6f} --> {:.6f}). ".format(val_min_loss, val_loss))

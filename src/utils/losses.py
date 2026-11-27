@@ -214,21 +214,10 @@ class DiceLoss(nn.Module):
             pred_sum = torch.sum(probs, dim=reduce_dims)
             target_sum = torch.sum(target, dim=reduce_dims)
 
-        if self.ignore_empty:
-            valid_mask = target_sum > 0
-        
         # Generalized Dice
         if self.generalized:
-            # class volumes from ground truth
-            class_volume = target_sum
-
             # inverse squared volume weighting
-            weights = 1.0 / (class_volume.pow(2) + self.smooth_dr)
-            # weights = torch.where(
-            #     class_volume > 0,
-            #     1.0 / class_volume.pow(2),
-            #     torch.zeros_like(class_volume),
-            # )
+            weights = 1.0 / target_sum.pow(2)
 
             # avoid inf if a class is absent
             weights = torch.where(
@@ -282,7 +271,7 @@ class DiceLoss(nn.Module):
                 )
 
                 if self.focal_tversky:
-                    loss = (1.0 - score).pow(self.gamma)
+                    loss = torch.pow(1.0 - score, self.gamma)
                 else:
                     loss = 1.0 - score
 
@@ -301,6 +290,7 @@ class DiceLoss(nn.Module):
                     loss = 1.0 - score
 
             if self.ignore_empty:
+                valid_mask = target_sum > 0
                 loss = loss * valid_mask.float()
                 if self.batch_dice:
                     normalizer = valid_mask.sum().clamp(min=1)
@@ -896,14 +886,6 @@ class CombinedDiceBCEWithLogitsLoss(nn.Module):
             target,
         )
 
-        # CrossEntropyLoss expects:
-        # logits  [B,C,H,W]
-        # target  [B,C,H,W]
-        # if target.ndim == 4:
-        #     target_ce = torch.argmax(target, dim=1)
-        # else:
-        #     target_ce = target
-
         bce = self.bce(
             logits,
             target,
@@ -914,3 +896,4 @@ class CombinedDiceBCEWithLogitsLoss(nn.Module):
             +
             self.bce_weight * bce
         )
+    
