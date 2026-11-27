@@ -8,7 +8,9 @@ def extract_z_windows(
     z_spacing: float,
     target_z_spacing: float,
     window_size: int = 5,
+    get_auto_encoder_label: bool = False,
     label: np.ndarray | None = None,
+    midline_label: np.ndarray | None = None,
 ):
     """
     Extract 2.5D axial CT windows with approximately uniform physical
@@ -53,7 +55,7 @@ def extract_z_windows(
 
         where N is the number of valid center slices.
 
-    labels : np.ndarray
+    labels, midline_label : np.ndarray
         If label is provided:
 
             (N, H, W)
@@ -97,6 +99,22 @@ def extract_z_windows(
                 f"label shape {label.shape} must match CT shape {ct.shape}"
             )
 
+        if midline_label is None:
+            raise ValueError(
+                f"label and midline_label both should be None or provided"
+            )
+
+    if midline_label is not None:
+        if midline_label.ndim != 4:
+            raise ValueError(
+                f"label must be a 4D NumPy array, got shape {midline_label.shape}"
+            )
+
+        if midline_label.shape[-1] != 2:
+            raise ValueError(
+                f"midline_label shape {midline_label.shape} must contain n_class in last dimention"
+            )
+
     # Calculate index spacing
     index_step = int(round(target_z_spacing / z_spacing))
 
@@ -120,6 +138,7 @@ def extract_z_windows(
 
     windows = []
     labels = []
+    midline_labels = []
     center_indices = []
 
     # Every slice can be a center
@@ -154,14 +173,19 @@ def extract_z_windows(
         windows.append(window)
 
         # Select corresponding target
-        if label is None:
+        if label is None and get_auto_encoder_label:
             # Center CT slice
             target = ct[:, :, center_z]
+            labels.append(target)
         else:
-            # Center label slice
-            target = label[:, :, center_z]
+            if label is not None:
+                # Center label slice
+                target = label[:, :, center_z]
+                labels.append(target)
+            if midline_label is not None:
+                midline_target = midline_label[:, :, center_z, :]
+                midline_labels.append(midline_target)
 
-        labels.append(target)
         center_indices.append(center_z)
 
     # Convert collections to arrays
@@ -176,14 +200,28 @@ def extract_z_windows(
             dtype=ct.dtype if label is None else label.dtype
         )
 
+        if midline_label is not None:
+            midline_labels = np.empty(
+                (0, ct.shape[0], ct.shape[1], 2),
+                dtype=ct.dtype if midline_label is None else midline_label.dtype
+            )
+
         center_indices = np.empty(0, dtype=np.int64)
 
     else:
         windows = np.stack(windows, axis=0)
-        labels = np.stack(labels, axis=0)
+        if label is not None or get_auto_encoder_label:
+            labels = np.stack(labels, axis=0)
+        if midline_label is not None:
+            midline_labels = np.stack(midline_labels, axis=0)
         center_indices = np.asarray(center_indices, dtype=np.int64)
 
-    return windows, labels, center_indices
+    if not get_auto_encoder_label and label is None and midline_label is None:
+        return windows, center_indices
+    elif midline_label is None:
+        return windows, labels, center_indices
+    else:
+        return windows, labels, midline_labels, center_indices
 
 
 def test():

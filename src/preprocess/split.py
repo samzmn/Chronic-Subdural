@@ -1,7 +1,60 @@
 import os
 from pathlib import Path
+from typing import List, Tuple
 import shutil
 import random
+
+
+def split_from_paths(dataset_dir: str,
+                     train_ratio: float=0.8,
+                     test_ratio: float=0.1,
+                     valid_ratio: float=0.1,
+                     seed=None,
+    ) -> Tuple[List[Path], List[Path], List[Path]]:
+    """
+    Split the dataset into train, test, and validation sets at the patients level.
+
+    Parameters
+    ----------
+    dataset_dir : str
+        Path to the dataset directory containing patient subdirectories.
+
+    train_ratio : float
+        Ratio of the dataset to be used for training.
+
+    test_ratio : float
+        Ratio of the dataset to be used for testing.
+
+    valid_ratio : float
+        Ratio of the dataset to be used for validation.
+
+    Returns
+    -------
+    Tuple containg Lists of patient's paths as train, test and valid
+    """
+
+    # Ensure the ratios sum to 1
+    assert train_ratio + test_ratio + valid_ratio == 1.0, "Ratios must sum to 1."
+
+    patient_dirs = [d.resolve() for d in Path(dataset_dir).iterdir() if d.is_dir()]
+    total_patients = len(patient_dirs)
+    print(f"Total patients found: {total_patients}")
+
+    # Shuffle the patient directories for randomness
+    random.seed(seed)
+    random.shuffle(patient_dirs)
+
+    # Calculate split indices
+    train_end = int(total_patients * train_ratio)
+    test_end = train_end + int(total_patients * test_ratio)
+
+    # Split the patient directories
+    train_samples = patient_dirs[:train_end]
+    test_samples = patient_dirs[train_end:test_end]
+    valid_samples = patient_dirs[test_end:]
+    print(f"Train samples: {len(train_samples)}, Test samples: {len(test_samples)}, Valid samples: {len(valid_samples)}")
+
+    return (train_samples, test_samples, valid_samples)
 
 
 def split_train_test_valid(
@@ -98,6 +151,10 @@ def test():
     # shutil.rmtree(out_dir)
     split_train_test_valid(dataset_dir, out_dir, train_ratio=0.85, test_ratio=0.1, valid_ratio=0.05)
 
+def test2():
+    train, test, valid = split_from_paths("./dataset/auto_cropped_dataset")
+    for patient in valid:
+        print(patient)
 
 if __name__ == "__main__":
-    test()
+    test2()
