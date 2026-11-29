@@ -4,6 +4,32 @@ import matplotlib.pyplot as plt
 from sklearn.decomposition import PCA
 
 
+def keep_ml_with_ventricle_presented_axial_slices(ml_mask: np.typing.NDArray[np.int_], seg_mask: np.typing.NDArray[np.int_], v_label: int = 3):
+    """
+    keep ml labels only in axial slices where ventricle is presented in segmentation mask
+
+    Parameters
+    ----------
+    ml_mask : np.ndarray
+        3D midline label, shape (H, W, D) and where 0 is background, 1 is midline label
+    
+    seg_mask : np.ndarray
+        3D segmentation label, shape (H, W, D) and where 0 is background, 1 is brain tissue, 2 is hematoma, 3 is ventricle, 4 is air
+
+    v_label : int
+        label value for ventricle in segmentation mask, default is 3
+
+    Returns
+    -------
+    np.ndarray
+        3D midline label, shape (H, W, D) and where 0 is background, 1 is midline label, but only in axial slices where ventricle is presented in segmentation mask
+    """
+    ml_mask = ml_mask.copy()
+    axial_slices_with_ventricle = np.any(seg_mask == v_label, axis=(0, 1))
+    ml_mask[..., ~axial_slices_with_ventricle] = 0
+    return ml_mask
+
+
 def load_nifti_image(path, dtype=np.float32):
     """
     Load a NIfTI image and return the data and affine matrix.
@@ -164,26 +190,21 @@ def calculate_midline_shift_one_line(mask, affine, ct, z):
     }
 
 
-def calculate_midline_shift_two_lines(mask, affine, ct, z):
+def calculate_midline_shift_two_lines(sml_mask, vml_mask, affine, idx = None):
     """
     Calculate midline shift by fitting both skull and ventricular
     midline masks to straight lines.
 
-    Label convention:
-        0 = background
-        1 = skull midline
-        2 = ventricular midline
-
     Parameters
     ----------
-    mask : np.ndarray
-        3D label mask, shape (H, W, D)
+    sml_mask : np.ndarray
+        3D or 2D skull midline label, shape (H, W, D)
+        
+    vml_mask : np.ndarray
+        3D or 2D ventricular midline label, shape (H, W, D)
 
     affine : np.ndarray
         NIfTI affine matrix.
-
-    ct : np.ndarray
-        3D CT volume, shape (H, W, D)
 
     z : int
         Axial slice index.
@@ -194,13 +215,16 @@ def calculate_midline_shift_two_lines(mask, affine, ct, z):
         Contains fitted lines, shift, measurement points, etc.
         Returns None if both lines cannot be fitted.
     """
-
-    label_slice = mask[:, :, z]
-    ct_slice = ct[:, :, z]
+    if idx is not None:
+        sml_slice = sml_mask[:, :, idx]
+        vml_slice = vml_mask[:, :, idx]
+    else:
+        sml_slice = sml_mask
+        vml_slice = vml_mask
 
     # Extract points
-    skull_points = np.argwhere(label_slice == 1)
-    vent_points = np.argwhere(label_slice == 2)
+    skull_points = np.argwhere(sml_slice == 1)
+    vent_points = np.argwhere(vml_slice == 1)
 
     if len(skull_points) < 2 or len(vent_points) < 2:
         return None
@@ -260,11 +284,6 @@ def calculate_midline_shift_two_lines(mask, affine, ct, z):
     )
 
     return {
-
-        # Image
-        "ct": ct_slice,
-        "labels": label_slice,
-
         # Raw points
         "skull_points": skull_points,
         "vent_points": vent_points,
@@ -370,13 +389,13 @@ def plot_midline_shift_sml_vdots(result):
     plt.show()
 
 
-def plot_midline_shift_two_lines(result):
+def plot_midline_shift_two_lines(result, ct):
 
     plt.figure(figsize=(8, 8))
 
     # CT
     plt.imshow(
-        result["ct"],
+        ct,
         cmap="gray",
         origin="lower",
         vmin=-100,
@@ -492,18 +511,20 @@ def plot_midline_shift_two_lines(result):
 def main(img_path, mask_path):
     img, img_affine = load_nifti_image(img_path, np.float32)
     mask, mask_affine = load_nifti_image(mask_path, np.uint8)
+    print(mask.shape, img.shape)
+    sml_mask = np.where(mask[..., 0] == 1, 1, 0).squeeze()
+    vml_mask = np.where(mask[..., 1] == 1, 1, 0).squeeze()
+    print(np.nonzero(sml_mask))
+    print(np.nonzero(vml_mask))
+    print(sml_mask.shape)
 
     for z in range(mask.shape[2]):
-        result = calculate_midline_shift_one_line(mask, mask_affine, img, z)
-        if result is not None:
-            print(f"Slice {z}: MLS = {result['distance_mm']:.2f} mm")
-            plot_midline_shift_sml_vdots(result)
 
-        result = calculate_midline_shift_two_lines(mask, mask_affine, img, z)
+        result = calculate_midline_shift_two_lines(sml_mask, vml_mask, mask_affine, z)
         if result is not None:
             print(f"Slice {z}: MLS = {result['distance_mm']:.2f} mm")
-            plot_midline_shift_two_lines(result)
+            plot_midline_shift_two_lines(result, ct=img[..., z])
             
 
 if __name__ == "__main__":
-    main(img_path="./dataset/test/brain.nii.gz", mask_path="./dataset/test/mls_seg.nii.gz")
+    main(img_path="./dataset/test/brain.nii.gz", mask_path="./dataset/test/midline_label.nii.gz")
