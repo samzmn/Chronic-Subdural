@@ -4,7 +4,7 @@ import numpy as np
 import torch
 
 from utils.lr_scheduler import LinearWarmupCosineAnnealingLR
-from utils.trainer import run_training
+from utils.ae_trainer import run_training
 from data.pipeline import get_loader
 from utils.losses import CombinedReconstructionLoss
 from utils.metrics import SSIMMetric, PSNRMetric
@@ -56,9 +56,9 @@ def main(
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"running on device: {device}")
 
-    train_loader = get_loader(train_data_dir, False, 1, 
+    train_loader = get_loader(train_data_dir, False, 1, model_type="autoencoder",
                               to_one_hot_y=False, roi_x=roi_x, roi_y=roi_y, batch_size=batch_size, num_workers=n_workers, with_label=True)
-    valid_loader = get_loader(valid_data_dir, True, 1, 
+    valid_loader = get_loader(valid_data_dir, True, 1, model_type="autoencoder",
                               to_one_hot_y=False, roi_x=roi_x, roi_y=roi_y, batch_size=batch_size, num_workers=n_workers, with_label=True)
     
     print("Batch size is:", batch_size, "epochs", max_epochs)
@@ -157,8 +157,8 @@ def main(
 
     from utils.utils import AverageMeter
     from visual.visualize import save_autoencoder_visualization
-    test_loader = get_loader(test_data_dir, True, 1, 
-                                      to_one_hot_y=False, roi_x=roi_x, roi_y=roi_y, batch_size=batch_size, num_workers=n_workers, with_label=True)
+    test_loader = get_loader(test_data_dir, True, 1, model_type="autoencoder",
+                            to_one_hot_y=False, roi_x=roi_x, roi_y=roi_y, batch_size=batch_size, num_workers=n_workers, with_label=True)
 
     model.eval()
     run_loss = AverageMeter()

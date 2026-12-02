@@ -15,22 +15,29 @@ from utils.load_weights import load_encoder_weights_from_autoencoder
 
 def main(
     model_name = "SwinResidualUNetDeepSegmentor", # model name
-    tag = "no_freeze_2",
-    logdir = "./runs/train/phase6/", # directory to save the tensorboard logs
+    tag = "dice_sum",
+    logdir = "./runs/train/phase8/", # directory to save the tensorboard logs
     train_data_dir = "./dataset/seg_dataset/train", # dataset directory 
     valid_data_dir = "./dataset/seg_dataset/valid",
     test_data_dir = "./dataset/seg_dataset/test",
+    use_only_preop = False, # use only preoperative data for training
 
     train_branch: Literal["main", "mls"] = "main",
     base_channels = 16,
 
     save_checkpoint = True, # save checkpoint during training
     max_epochs = 10, # max number of training epochs
-    batch_size = 16, # number of batch size
+    batch_size = 15, # number of batch size
+
+    lrschedule = "warmup_cosine", # type of learning rate scheduler
+    warmup_epochs = 4, # number of warmup epochs
+    warmup_start_lr = 1e-6,
     optim_lr = 1e-4, # optimization learning rate
+
     optim_name = "adamw", # optimization algorithm
     reg_weight = 1e-5, # regularization weight
     momentum = 0.99, # momentum
+
     val_every = 1, #100 # validation frequency
     n_workers = 4, # number of workers
 
@@ -38,24 +45,19 @@ def main(
     roi_y = 256, # roi size in y direction
     dropout_rate = 0.0, # dropout rate
 
-    lrschedule = "warmup_cosine", # type of learning rate scheduler
-    warmup_epochs = 4, # number of warmup epochs
-    warmup_start_lr = 1e-3,
-
-    use_pretrained_autoencoder: bool = True,
+    use_pretrained_autoencoder: bool = False,
     ae_checkpoint_path: str = "./runs/train/phase5/SwinSeperatedResidualUNet/autoencoder/model_epoch_7_val_loss_4.1921.pt",
-    load_pretrained = False, # Load original pretrained model from pretrained_dir, if False, load pretrained model from checkpoint
-    pretrained_dir = f"./runs/train/", # checkpoint dir to continue training from saved checkpoint
-    pretrained_model_name = "model_epoch_1_train_loss_8.9776.pt",
-    use_saved_epoch = True,
+    load_pretrained = True, # Load original pretrained model from pretrained_dir, if False, load pretrained model from checkpoint
+    pretrained_dir = f"runs/train/phase8/SwinResidualUNetDeepSegmentor/main/default/model_epoch_9_train_loss_0.4633.pt", # checkpoint dir to continue training from saved checkpoint
+    use_saved_epoch = False,
 
     use_grad_checkpoint = False, # use gradient checkpointing to save memory
     use_amp = False, # use auto mixed precision for training
 ):
     if logdir is not None:
         logdir = f"{logdir}/{model_name}/{train_branch}/{tag}"
-    if pretrained_dir is not None:
-        pretrained_dir = f"{pretrained_dir}/{model_name}/{train_branch}/{tag}"
+    # if pretrained_dir is not None:
+    #     pretrained_dir = f"{pretrained_dir}/{model_name}/{train_branch}/{tag}"
 
     np.set_printoptions(formatter={"float": "{: 0.3f}".format}, suppress=True)
 
@@ -63,9 +65,9 @@ def main(
     print(f"running on device: {device}")
 
     train_loader = get_loader(train_data_dir, False, 5, model_type="segmentor",
-                              to_one_hot_y=True, roi_x=roi_x, roi_y=roi_y, batch_size=batch_size, num_workers=n_workers, with_label=True)
+                              to_one_hot_y=True, roi_x=roi_x, roi_y=roi_y, batch_size=batch_size, num_workers=n_workers, with_label=True, only_preop=use_only_preop)
     valid_loader = get_loader(valid_data_dir, True, 5, model_type="segmentor",
-                              to_one_hot_y=True, roi_x=roi_x, roi_y=roi_y, batch_size=batch_size, num_workers=n_workers, with_label=True)
+                              to_one_hot_y=True, roi_x=roi_x, roi_y=roi_y, batch_size=batch_size, num_workers=n_workers, with_label=True, only_preop=False)
 
     print("Batch size is:", batch_size, "epochs", max_epochs)
 
@@ -101,7 +103,7 @@ def main(
 
     if load_pretrained:
         model_dict = torch.load(
-            os.path.join(pretrained_dir, pretrained_model_name), 
+            os.path.join(pretrained_dir), 
             weights_only=False
         )
         seg_model.load_state_dict(model_dict["state_dict"])
@@ -112,7 +114,7 @@ def main(
     total_params = sum(p.numel() for p in seg_model.parameters())
     print("Total parameters count", total_params)
     total_trainable_params = sum(p.numel() for p in seg_model.parameters() if p.requires_grad)
-    print("Total trainable parameters count before freezing encoder", total_trainable_params)
+    print("Total trainable parameters count before freezing layers", total_trainable_params)
 
     # seg_model.freeze_encoders()
 
@@ -120,33 +122,44 @@ def main(
         seg_model.freeze_heads(main_head=False, midline_head=True)
     else:
         seg_model.freeze_heads(main_head=True, midline_head=False)
+        seg_model.freeze_encoders()
+        seg_model.freeze_decoders()
 
     total_trainable_params = sum(p.numel() for p in seg_model.parameters() if p.requires_grad)
-    print("Total trainable parameters count after freezing encoder", total_trainable_params)
+    print("Total trainable parameters count after freezing layers", total_trainable_params)
 
     seg_model.to(device)
 
     if train_branch == "main":
         softmax_out_activation = True
         sigmoid_out_activation = False
-        y_to_one_hot = False
+        generalized = True
+        tversky = False
+        focal_tversky = False
+        class_weights = None
         num_classes = 5
     else: # "mls"
         softmax_out_activation = False
         sigmoid_out_activation = True
+        generalized = False
+        tversky = True
+        focal_tversky = True
+        class_weights = None #(1., 1.)
         num_classes = 2
 
     dice_loss = DiceLoss(
         include_background=True, to_onehot_y=False, from_logits=True, softmax=softmax_out_activation, sigmoid=sigmoid_out_activation,
-        squared_pred=True, generalized=True, device=device,
+        squared_pred=True, generalized=generalized, device=device, tversky=tversky, focal_tversky=focal_tversky, class_weights=class_weights,
+        reduction="sum", 
     )
-    # criterion = CrossEntropyLoss()
-    
+
     if train_branch == "main":
         criterion = CombinedDiceCrossEntropyLoss(dice_loss=dice_loss, dice_weight=0.7, ce_weight=0.3)
     else:
-        criterion = CombinedDiceBCEWithLogitsLoss(dice_loss=dice_loss, dice_weight=0.5, bce_weight=0.5)
-        
+        criterion = CombinedDiceBCEWithLogitsLoss(dice_loss=dice_loss, dice_weight=1., bce_weight=10.)
+    
+    # criterion = dice_loss
+
     dice_metric = DiceMetric(include_background=True, reduction="mean_batch", num_classes=num_classes)
 
     trainable_params = [p for p in seg_model.parameters() if p.requires_grad]
@@ -165,9 +178,11 @@ def main(
         scheduler = LinearWarmupCosineAnnealingLR(
             optimizer, warmup_epochs=warmup_epochs, max_epochs=max_epochs, warmup_start_lr=warmup_start_lr,
         )
+        if load_pretrained and use_saved_epoch:
+            scheduler.step(start_epoch)
     elif lrschedule == "cosine_anneal":
         scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max_epochs)
-        if load_pretrained:
+        if load_pretrained and use_saved_epoch:
             scheduler.step(epoch=start_epoch)
     else:
         scheduler = None
@@ -192,5 +207,10 @@ def main(
 
 
 if __name__ == "__main__":
-    main(train_branch="main")
-    # main(train_branch="mls")
+    # main(train_branch="main", use_saved_epoch = False, batch_size=14, 
+    #      warmup_start_lr = 1e-3, warmup_epochs = 4, optim_lr = 1e-4,
+    #      pretrained_dir = f"runs/train/phase8/SwinResidualUNetDeepSegmentor/mls/dice_only/model_epoch_10_val_loss_124.8301.pt")
+
+    main(train_branch="mls", use_saved_epoch = False, batch_size=64, 
+         warmup_start_lr = 1e-3, warmup_epochs = 4, optim_lr = 1e-4,
+         pretrained_dir = f"runs/train/phase8/SwinResidualUNetDeepSegmentor/main/dice_sum_only/model_epoch_10_val_loss_2.2042.pt")
