@@ -1,6 +1,101 @@
 from pathlib import Path
-import pandas as pd
 from datetime import datetime
+import pandas as pd
+import nibabel as nib
+import numpy as np
+import tqdm
+
+from postprocess.mls import calculate_midline_shift_two_lines, plot_midline_shift_two_lines, keep_ml_with_ventricle_presented_axial_slices
+from postprocess.island import keep_largest_island, remove_small_islands
+
+
+def analize_label_voxel_volumes(dataset_dir: Path, out_dir: Path):
+    out_csv_file = out_dir / "analized.csv"
+    records = []
+    for patient_dir in tqdm.tqdm(sorted(dataset_dir.iterdir())):
+        if not patient_dir.is_dir():
+            continue
+        patient_id = patient_dir.name
+
+        for scan_dir in sorted(patient_dir.iterdir()):
+            if not scan_dir.is_dir():
+                continue
+            for file in scan_dir.iterdir():
+                if not file.is_file():
+                    continue
+                elif "brain" in file.name:
+                    continue
+                elif "midline" in file.name:
+                    ml_label_file = file
+                else:
+                    label_file = file
+            label_nii = nib.load(label_file)
+            ml_nii = nib.load(ml_label_file)
+            label, affine = label_nii.get_fdata(), label_nii.affine
+            ml = ml_nii.get_fdata()
+
+            voxel_volume_mm3 = np.prod(label_nii.header.get_zooms()[:3]) / 1000
+
+            # Calculate volumes for each label
+            classes = {
+                "Background": 0,
+                "Brain": 1,
+                "Hematom": 2,
+                "LatralVentricles": 3,
+                "Air": 4,
+            }
+            patient_dict = {
+                "PatientID": patient_id,
+                "ScanID": scan_dir.name,
+            }
+            for class_name, class_id in classes.items():
+                volume = np.sum(
+                    label == class_id
+                ) * voxel_volume_mm3
+                patient_dict[class_name] = volume
+
+            patient_dict["HemBrainRatio"] = patient_dict["Hematom"] / patient_dict["Brain"] 
+            patient_dict["VenBrainRatio"] = patient_dict["LatralVentricles"] / patient_dict["Brain"] 
+
+            # Calculate midline shift
+            sml_pred = keep_largest_island(ml[..., 0], connectivity=1)
+            vml_pred = keep_largest_island(ml[..., 1], connectivity=1)
+        
+            sml_pred = keep_ml_with_ventricle_presented_axial_slices(sml_pred, label)
+            vml_pred = keep_ml_with_ventricle_presented_axial_slices(vml_pred, label)
+
+            mls = []
+            for z in range(label.shape[2]):
+                result = calculate_midline_shift_two_lines(sml_pred, vml_pred, affine, z)
+                if result is not None:
+                    mls.append(result['distance_mm'])
+        
+            if len(mls):
+                mls = np.asarray(mls, dtype=np.float64)
+                mls = mls[np.isfinite(mls)]
+
+                if mls.size:
+                    lower, upper = np.percentile(mls, (3, 97))
+                    mls = mls[(mls >= lower) & (mls <= upper)]
+
+                patient_dict["MeanMidlineShift"] = (
+                    np.mean(mls) if mls.size else 0.
+                )
+
+            records.append(patient_dict)
+
+    # Create DataFrame
+    df = pd.DataFrame(records)
+    if len(df) == 0:
+        print("No brain.nii.gz files were found.")
+        exit()
+    # Sort for easier viewing
+    df = df.sort_values(
+        by=["PatientID", "ScanID"]
+    ).reset_index(drop=True)
+
+    # Save all scans
+    df.to_csv(out_csv_file, index=False)
 
 
 def create_csv_file(dataset_dir = Path(r"./dataset/nifti"), output_dir = Path(r"./dataset")):
