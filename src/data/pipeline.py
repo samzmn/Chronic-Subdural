@@ -7,7 +7,9 @@ from torch.utils.data import Dataset, DataLoader
 from torchvision.transforms.v2 import Compose
 
 import data.data_utils as transforms
-# import data_utils as transforms
+from data.data_utils import load_nifti
+from preprocess.crop import largest_component_crop_ct
+from preprocess.patch import extract_z_windows
 
 
 def get_files(path: str, model_type: Literal["autoencoder", "segmentor"], only_preop=False):
@@ -124,9 +126,6 @@ def get_loader(
 
 
 def get_inference_loader(ct_path: str, roi_x, roi_y, batch_size: int = 8, num_workers: int = 0):
-    from data.data_utils import load_nifti
-    from preprocess.crop import largest_component_crop_ct
-    from preprocess.patch import extract_z_windows
 
     # Load CT
     ct, affine, header = load_nifti(ct_path)

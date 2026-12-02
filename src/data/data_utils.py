@@ -901,10 +901,6 @@ class SpatialSquarePadd:
         spatial_shape = img.shape[-2:]
         pad_h, pad_w = self._compute_pad_width(spatial_shape)
 
-        # Nothing to pad.
-        if pad_h == (0, 0) and pad_w == (0, 0):
-            return img, None
-
         # Build np.pad specification.
         if img.ndim == 2:
             pad_width = (
@@ -918,6 +914,10 @@ class SpatialSquarePadd:
                 pad_h,
                 pad_w,
             )
+
+        # Nothing to pad.
+        if pad_h == (0, 0) and pad_w == (0, 0):
+            return img, pad_width
 
         # For constant padding, determine the value from the image
         # if constant_value was not explicitly supplied.
