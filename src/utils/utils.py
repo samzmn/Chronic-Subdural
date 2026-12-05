@@ -1,4 +1,7 @@
+from pathlib import Path
 import numpy as np
+import nibabel as nib
+from nibabel.processing import resample_from_to
 import torch
 
 def format_time(seconds: float) -> str:
@@ -102,3 +105,32 @@ class AverageMeter:
         )
 
         self.count += valid.float() * n
+
+
+def load_ground_truth_label(
+    label_path: str | Path,
+    prediction_shape: tuple,
+    prediction_affine: np.ndarray,
+) -> np.ndarray:
+    """
+    Load and resample ground-truth NIfTI labels to the prediction grid.
+
+    Nearest-neighbor interpolation preserves integer class labels.
+    """
+
+    label_nii = nib.load(str(label_path))
+
+    target_grid = (
+        prediction_shape,
+        prediction_affine,
+    )
+
+    resampled = resample_from_to(
+        label_nii,
+        target_grid,
+        order=0,
+    )
+
+    label = np.asarray(resampled.dataobj)
+
+    return np.rint(label).astype(np.int16)
