@@ -8,7 +8,7 @@ from torchvision.transforms.v2 import Compose
 
 import data.data_utils as transforms
 from data.data_utils import load_nifti
-from preprocess.crop import largest_component_crop_ct
+from preprocess.crop import largest_component_crop_ct, largest_component_crop_ct_and_label
 from preprocess.patch import extract_z_windows
 
 
@@ -125,35 +125,62 @@ def get_loader(
     return loader
 
 
-def get_inference_loader(ct_path: str, roi_x, roi_y, batch_size: int = 8, num_workers: int = 0):
+def get_inference_loader(ct_path: str, roi_x, roi_y, batch_size: int = 8, num_workers: int = 0, with_label: bool = False, label_path: str = None, ml_label_path: str = None):
 
     # Load CT
     ct, affine, header = load_nifti(ct_path)
+    if with_label:
+        if label_path is None or ml_label_path is None:
+            raise ValueError("Label path and MLS label path must be provided when with_label is True.")
+        label, _, _ = load_nifti(label_path)
+        ml, _, _ = load_nifti(ml_label_path)
 
     # Crop brain region
-    cropped_ct, new_affine = largest_component_crop_ct(ct, affine, safe_margin=0)
-    # cropped_ct = ct
+    if not with_label:
+        cropped_ct, new_affine = largest_component_crop_ct(ct, affine, safe_margin=0)
+    else:
+        cropped_ct, cropped_labels, new_affine, crop_box = largest_component_crop_ct_and_label( # type: ignore
+            ct,
+            affine,
+            (label, ml),
+            hu_up_threshold=100,
+            safe_margin=0
+        )
+        cropped_label, cropped_ml = cropped_labels
 
     # Extract 2.5D windows
     z_space = header.get_zooms()[2]
-    windows, center_indices = extract_z_windows(
-        cropped_ct, z_space, target_z_spacing=4.8, window_size=5
-    )
-
+    if not with_label:
+        windows, center_indices = extract_z_windows(
+            cropped_ct, z_space, target_z_spacing=4.8, window_size=5
+        )
+    else:
+        windows, labels, midline_labels, center_indices = extract_z_windows(
+            cropped_ct, z_space, target_z_spacing=4.8, window_size=5,
+            label=cropped_label, ml=cropped_ml
+        )
     files = []
     for i in range(windows.shape[0]):
         sample = dict()
         sample["image"] = np.transpose(windows[i], (2, 0, 1))
         sample["id"] = center_indices[i]
+        if with_label:
+            sample["label"] = np.transpose(labels[i], (2, 0, 1))
+            sample["mls_label"] = np.transpose(midline_labels[i], (2, 0, 1))
         files.append(sample)
+
+    if not with_label:
+        keys = ["image"]
+    else:
+        keys = ["image", "label", "mls_label"]
 
     inference_transform = Compose(
         [
             transforms.WindowClipd(keys="image", window_min=-50, window_max=150),
-            transforms.SpatialSquarePadd(keys="image", safe_margin=0,),
-            transforms.SpatialResize(keys="image", spatial_size=(roi_x, roi_y), mode="constant",),
+            transforms.SpatialSquarePadd(keys=keys, safe_margin=0,),
+            transforms.SpatialResize(keys=keys, spatial_size=(roi_x, roi_y), mode="constant",),
             transforms.NormalizeIntensityd(keys="image", nonzero=True, channel_wise=False,),
-            transforms.ToTensord(keys="image"),
+            transforms.ToTensord(keys=keys),
         ]
     )
 
