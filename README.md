@@ -31,40 +31,40 @@ Using the average observed values, automated inference produced an approximately
 ## Model Output Examples
 
 <div>
-  <img src="assets/Figure_2.png" alt="Input CT" width="30%">
-  <img src="assets/Figure_1.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/out_images/Figure_2.png" alt="Input CT" width="30%">
+  <img src="assets/out_images/Figure_1.png" alt="Main segmentation prediction" width="30%">
 </div>
 <div>
-  <img src="assets/Figure_4.png" alt="Input CT" width="30%">
-  <img src="assets/Figure_3.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/out_images/Figure_4.png" alt="Input CT" width="30%">
+  <img src="assets/out_images/Figure_3.png" alt="Main segmentation prediction" width="30%">
 </div>
 <div>
-  <img src="assets/Figure_6.png" alt="Input CT" width="30%">
-  <img src="assets/Figure_5.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/out_images/Figure_6.png" alt="Input CT" width="30%">
+  <img src="assets/out_images/Figure_5.png" alt="Main segmentation prediction" width="30%">
 </div>
 <div>
-  <img src="assets/Figure_8.png" alt="Input CT" width="30%">
-  <img src="assets/Figure_7.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/out_images/Figure_8.png" alt="Input CT" width="30%">
+  <img src="assets/out_images/Figure_7.png" alt="Main segmentation prediction" width="30%">
 </div>
 <div>
-  <img src="assets/Figure_10.png" alt="Input CT" width="30%">
-  <img src="assets/Figure_9.png" alt="Main segmentation prediction" width="30%">
-  <img src="assets/Figure_11.png" alt="Midlines segmentation prediction" width="30%">
+  <img src="assets/out_images/Figure_10.png" alt="Input CT" width="30%">
+  <img src="assets/out_images/Figure_9.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/out_images/Figure_11.png" alt="Midlines segmentation prediction" width="30%">
 </div>
 <div>
-  <img src="assets/Figure_14.png" alt="Input CT" width="30%">
-  <img src="assets/Figure_12.png" alt="Main segmentation prediction" width="30%">
-  <img src="assets/Figure_13.png" alt="Midlines segmentation prediction" width="30%">
+  <img src="assets/out_images/Figure_14.png" alt="Input CT" width="30%">
+  <img src="assets/out_images/Figure_12.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/out_images/Figure_13.png" alt="Midlines segmentation prediction" width="30%">
 </div>
 <div>
-  <img src="assets/Figure_16.png" alt="Input CT" width="30%">
-  <img src="assets/Figure_15.png" alt="Main segmentation prediction" width="30%">
-  <img src="assets/Figure_17.png" alt="Midlines segmentation prediction" width="30%">
+  <img src="assets/out_images/Figure_16.png" alt="Input CT" width="30%">
+  <img src="assets/out_images/Figure_15.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/out_images/Figure_17.png" alt="Midlines segmentation prediction" width="30%">
 </div>
 <div>
-  <img src="assets/Figure_19.png" alt="Input CT" width="30%">
-  <img src="assets/Figure_18.png" alt="Main segmentation prediction" width="30%">
-  <img src="assets/Figure_20.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/out_images/Figure_19.png" alt="Input CT" width="30%">
+  <img src="assets/out_images/Figure_18.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/out_images/Figure_20.png" alt="Main segmentation prediction" width="30%">
 </div>
 
 ## Project Structure
@@ -543,25 +543,25 @@ The final model was evaluated on the held-out test set (5% of the full dataset) 
 ### Main Segmentation
 
 <div>
-  <img src="assets/images/main_epoch_010_sample_000.png" alt="Main segmentation" width="90%">
-  <img src="assets/images/main_epoch_010_sample_008.png" alt="Main segmentation" width="90%">
-  <img src="assets/images/main_epoch_010_sample_009.png" alt="Main segmentation" width="90%">
+  <img src="assets/out_images/main_epoch_010_sample_000.png" alt="Main segmentation" width="90%">
+  <img src="assets/out_images/main_epoch_010_sample_008.png" alt="Main segmentation" width="90%">
+  <img src="assets/out_images/main_epoch_010_sample_009.png" alt="Main segmentation" width="90%">
 </div>
 
 ### Midline Segmentation
 
 <div>
-  <img src="assets/images/ml_epoch_008_sample_011.png" alt="Midline segmentation" width="90%">
-  <img src="assets/images/ml_epoch_008_sample_037.png" alt="Midline segmentation" width="90%">
-  <img src="assets/images/ml_epoch_008_sample_044.png" alt="Midline segmentation" width="90%">
+  <img src="assets/out_images/ml_epoch_008_sample_011.png" alt="Midline segmentation" width="90%">
+  <img src="assets/out_images/ml_epoch_008_sample_037.png" alt="Midline segmentation" width="90%">
+  <img src="assets/out_images/ml_epoch_008_sample_044.png" alt="Midline segmentation" width="90%">
 </div>
 
 ### Autoencoder Reconstruction
 
 <div>
-  <img src="assets/images/ae_epoch_004_sample_009.png" alt="Autoencoder reconstruction" width="90%">
-  <img src="assets/images/ae_epoch_004_sample_011.png" alt="Autoencoder reconstruction" width="90%">
-  <img src="assets/images/ae_epoch_004_sample_013.png" alt="Autoencoder reconstruction" width="90%">
+  <img src="assets/out_images/ae_epoch_004_sample_009.png" alt="Autoencoder reconstruction" width="90%">
+  <img src="assets/out_images/ae_epoch_004_sample_011.png" alt="Autoencoder reconstruction" width="90%">
+  <img src="assets/out_images/ae_epoch_004_sample_013.png" alt="Autoencoder reconstruction" width="90%">
 </div>
 
 ## Visualization Utilities
