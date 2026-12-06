@@ -5,11 +5,10 @@ import nibabel as nib
 import numpy as np
 import tqdm
 
-from postprocess.mls import calculate_midline_shift_two_lines, plot_midline_shift_two_lines, keep_ml_with_ventricle_presented_axial_slices
-from postprocess.island import keep_largest_island, remove_small_islands
-
-
 def analize_label_voxel_volumes(dataset_dir: Path, out_dir: Path):
+    from postprocess.mls import calculate_midline_shift_two_lines, plot_midline_shift_two_lines, keep_ml_with_ventricle_presented_axial_slices
+    from postprocess.island import keep_largest_island, remove_small_islands
+
     out_csv_file = out_dir / "analized.csv"
     records = []
     for patient_dir in tqdm.tqdm(sorted(dataset_dir.iterdir())):

@@ -244,23 +244,78 @@ def main(
             verbose=True
         )
 
-def dataset_inference(dataset_dir: str | Path, out_dir: str | Path, visualize=True, save_out_files=True, save_log=True, verbose=False, from_start_id: int=0,
-                      pretrained_dir="runs/train/phase8/SwinResidualUNetDeepSegmentor/mls/dice_sum/model_epoch_8_val_loss_124.9744.pt"):
+def dataset_inference(
+        dataset_dir: str | Path, 
+        out_dir: str | Path,
+        visualize=True, 
+        save_out_files=True, 
+        save_log=True, 
+        verbose=False, 
+        from_start_id: int=0,
+        pretrained_dir="runs/train/phase8/SwinResidualUNetDeepSegmentor/mls/dice_sum/model_epoch_8_val_loss_124.9744.pt",
+        label_filename="cropped_label.nii.gz",
+        ml_label_filename="cropped_midline_label.nii.gz",
+        reference_mls_csv: str | Path | None = None,
+    ):
     import tqdm
-    import csv
+    # import csv
+    import pandas as pd
+    from utils.utils import load_ground_truth_label
+    from utils.metrics import calculate_multiclass_segmentation_metrics, calculate_mls_metrics, save_bland_altman_plot
+
     data_dir = Path(dataset_dir)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    header = ["PatientID", "ScanID", "Background", "Brain", "Hematom", "LatralVentricles", "Air", "HemBrainRatio", "VenBrainRatio", "MeanMidlineShift"]
-    if save_log and from_start_id == 0:
-        with open(f"{out_dir}/out.csv", "w") as f:
-            csv_writer = csv.DictWriter(f, header)
-            csv_writer.writeheader()
+    # header = ["PatientID", "ScanID", "Background", "Brain", "Hematom", "LatralVentricles", "Air", "HemBrainRatio", "VenBrainRatio", "MeanMidlineShift"]
+    # if save_log and from_start_id == 0:
+    #     with open(f"{out_dir}/out.csv", "w") as f:
+    #         csv_writer = csv.DictWriter(f, header)
+    #         csv_writer.writeheader()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = load_model(pretrained_dir=pretrained_dir, device=device, verbose=verbose)
 
+    # Load reference MLS measurements
+    reference_mls = {}
+    if reference_mls_csv is not None:
+        reference_df = pd.read_csv(reference_mls_csv)
+        required_columns = {
+            "PatientID",
+            "ScanID",
+            "mean_midline_shift",
+        }
+        if not required_columns.issubset(reference_df.columns):
+            raise ValueError(
+                f"Reference MLS CSV must contain: {required_columns}"
+            )
+        reference_mls = {
+            (str(row["PatientID"]), str(row["ScanID"])):
+                float(row["mean_midline_shift"])
+            for _, row in reference_df.iterrows()
+            if pd.notna(row["mean_midline_shift"])
+        }
+
+    # Output files
+    segmentation_csv = out_dir / "segmentation_metrics.csv"
+    mls_cases_csv = out_dir / "mls_metrics_per_scan.csv"
+    mls_summary_csv = out_dir / "mls_metrics_summary.csv"
+    volume_csv = out_dir / "volumes_out.csv"
+
+    if from_start_id == 0:
+        for path in [
+            segmentation_csv,
+            mls_cases_csv,
+            mls_summary_csv,
+            volume_csv,
+        ]:
+            if path.exists():
+                path.unlink()
+
+    segmentation_records = []
+    mls_records = []
+
+    # Iterate through patients
     for patient_dir in tqdm.tqdm(sorted(data_dir.iterdir())):
         if not patient_dir.is_dir():
             continue
@@ -280,26 +335,90 @@ def dataset_inference(dataset_dir: str | Path, out_dir: str | Path, visualize=Tr
 
             data_loader, metadata = get_inference_loader(str(ct_path), roi_x=256, roi_y=256, batch_size=64, num_workers=1)
             print("        original shape: ", metadata["original_shape"], "cropped shape: ", metadata["cropped_shape"])
-            
+
             predictions, mls_predictions = predict_volume(model, data_loader, device, (metadata["cropped_shape"][0], metadata["cropped_shape"][1]))
+            
+            # Midline postprocessing
             sml_pred = keep_largest_island(mls_predictions[..., 0], connectivity=1)
             vml_pred = keep_largest_island(mls_predictions[..., 1], connectivity=1)
             sml_pred = keep_ml_with_ventricle_presented_axial_slices(sml_pred, predictions)
             vml_pred = keep_ml_with_ventricle_presented_axial_slices(vml_pred, predictions)
             mls_predictions = np.concatenate([sml_pred[..., np.newaxis], vml_pred[..., np.newaxis]], axis=-1)
-
             mean_mls = calculate_mls(sml_pred, vml_pred, metadata["cropped_affine"], verbose=verbose)
+            
+            # Volume calculation
             voxel_volume_mm3 = np.abs(np.linalg.det(metadata["cropped_affine"][:3, :3]))
             patient_dict = calculate_label_volumes(predictions, voxel_volume_mm3, verbose=verbose)
 
+            label_path = scan_dir / label_filename
+            ml_label_path = scan_dir / ml_label_filename
+            if not label_path.exists() or not ml_label_path.exists():
+                if verbose:
+                    print(f"    Ground-truth label not found: {label_path}")
+
+            # Segmentation evaluation
+            if label_path.exists():
+                try:
+                    target = load_ground_truth_label(
+                        label_path=label_path,
+                        prediction_shape=predictions.shape,
+                        prediction_affine=metadata["cropped_affine"],
+                    )
+                    segmentation_metrics = (
+                        calculate_multiclass_segmentation_metrics(
+                            prediction=predictions,
+                            target=target,
+                            affine=metadata["cropped_affine"],
+                        )
+                    )
+                    segmentation_row = {
+                        "PatientID": patient_id,
+                        "ScanID": scan_dir.name,
+                        **segmentation_metrics,
+                    }
+                    segmentation_records.append(segmentation_row)
+                    if verbose:
+                        print(
+                            "        Foreground Dice:",
+                            segmentation_metrics[
+                                "ForegroundMacro_Dice"
+                            ],
+                        )
+                except Exception as e:
+                    print(
+                        f"    Segmentation evaluation failed "
+                        f"for {patient_id}/{scan_dir.name}: {e}"
+                    )
+                    
+            # MLS evaluation
+            scan_key = (str(patient_id), str(scan_dir.name))
+            if scan_key in reference_mls:
+                reference_value = reference_mls[scan_key]
+                mls_records.append({
+                    "PatientID": patient_id,
+                    "ScanID": scan_dir.name,
+                    "ReferenceMLS_mm": reference_value,
+                    "PredictedMLS_mm": float(mean_mls),
+                    "SignedError_mm": float(mean_mls - reference_value),
+                    "AbsoluteError_mm": float(
+                        abs(mean_mls - reference_value)
+                    ),
+                })
+                
             if save_log:
                 row = dict({"PatientID": patient_id, "ScanID": scan_dir.name})
                 row.update(patient_dict)
                 row["MeanMidlineShift"] = mean_mls
 
-                with open(f"{out_dir}/out.csv", "a") as f:
-                    writer = csv.DictWriter(f, header)
-                    writer.writerow(row)
+                # with open(f"{out_dir}/out.csv", "a") as f:
+                #     writer = csv.DictWriter(f, header)
+                #     writer.writerow(row)
+                pd.DataFrame([row]).to_csv(
+                    volume_csv,
+                    mode="a",
+                    header=not volume_csv.exists(),
+                    index=False,
+                )
 
             if visualize:
                 visualize_3d(metadata["cropped_ct"], predictions, mls_predictions, metadata["cropped_affine"], opacity=0.1, verbose=verbose,
@@ -316,6 +435,58 @@ def dataset_inference(dataset_dir: str | Path, out_dir: str | Path, visualize=Tr
                 nib.save(cropped_ct, f"{str(save_dir)}/cropped_ct.nii.gz")
                 nib.save(label_img, f"{str(save_dir)}/label_out.nii.gz")
                 nib.save(ml_label_img, f"{str(save_dir)}/midline_label.nii.gz")
+
+    # SAVE SEGMENTATION RESULTS
+    if segmentation_records:
+        segmentation_df = pd.DataFrame(segmentation_records)
+        segmentation_df.to_csv(
+            segmentation_csv,
+            index=False,
+        )
+        print("\nSegmentation evaluation:")
+        print(
+            segmentation_df.filter(
+                regex="ForegroundMacro"
+            ).describe().T[
+                ["mean", "std", "50%", "min", "max"]
+            ]
+        )
+
+    # SAVE MLS RESULTS
+    if mls_records:
+        mls_df = pd.DataFrame(mls_records)
+        # Per-scan metrics
+        mls_df.to_csv(
+            mls_cases_csv,
+            index=False,
+        )
+        # Aggregate metrics
+        summary, _ = calculate_mls_metrics(
+            reference=mls_df["ReferenceMLS_mm"].to_numpy(),
+            prediction=mls_df["PredictedMLS_mm"].to_numpy(),
+        )
+        pd.DataFrame([summary]).to_csv(
+            mls_summary_csv,
+            index=False,
+        )
+
+        # Bland-Altman plot
+        save_bland_altman_plot(
+            reference=mls_df["ReferenceMLS_mm"].to_numpy(),
+            prediction=mls_df["PredictedMLS_mm"].to_numpy(),
+            save_path=out_dir / "bland_altman.png",
+        )
+
+        print("\nMLS evaluation:")
+        for key, value in summary.items():
+            print(f"    {key}: {value}")
+
+    elif reference_mls_csv is not None:
+
+        print("\nNo matching reference MLS measurements found.")
+
+    print("\nInference and evaluation completed.")
+    print(f"Results saved in: {out_dir}")
 
 
 if __name__ == "__main__":
