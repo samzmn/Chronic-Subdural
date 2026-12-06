@@ -12,9 +12,21 @@ A deep-learning pipeline for 2.5D segmentation of chronic subdural hematoma CT s
 - Five-class main segmentation
 - Two-channel skull and ventricular midline segmentation
 - Midline shift calculation in millimeters
+- Automated segmentation in under 2 seconds per CT scan on average
 - TensorBoard monitoring and checkpoint saving
 - NIfTI and CSV inference outputs
 - Optional 3D visual inspection
+
+### Annotation and inference efficiency
+
+For CT studies containing approximately 120 axial slices on average, manual annotation required about 30 minutes per scan. The trained model processed the same type of CT study in under 2 seconds per scan on average.
+
+| Procedure | Mean time per scan | Mean time per axial slice |
+|---|---:|---:|
+| Manual annotation | 30 minutes | 15 seconds |
+| Automated model inference | Under 2 seconds | Under 0.017 seconds |
+
+Using the average observed values, automated inference produced an approximately 900-fold reduction in wall-clock time relative to manual annotation. These measurements describe the observed workflows and may vary with annotation complexity, computational hardware, number of slices, preprocessing, and input/output operations.
 
 ## Model Output Examples
 
@@ -177,6 +189,10 @@ With the default configuration (`base_channels=16`, `in_channels=5`, `n_classes=
 - Trainable parameters: **14,145,159** before branch-specific freezing
 
 The encoder reduces the spatial resolution through $256 \rightarrow 128 \rightarrow 64 \rightarrow 32 \rightarrow 16$, while the decoder restores the original $256 \times 256$ resolution. Additional `ResidualCNNEncoder` and `SwinPyramidResidualUNetAE` implementations are available for architecture comparison.
+
+## Training hardware
+
+Training was performed on a laptop workstation equipped with an **NVIDIA GeForce RTX 4060 Laptop GPU** with **8 GB of VRAM**. CUDA-enabled PyTorch was used to accelerate model training and validation. The supplied batch sizes should be adjusted if running with a GPU of smaller VRAM capacity or with a larger input resolution.
 
 ## Four-Phase Training Process
 
@@ -527,9 +543,6 @@ The final model was evaluated on the held-out test set (5% of the full dataset) 
 ### Main Segmentation
 
 <div>
-  <!-- <img src="docs/images/main_input.png" alt="Input CT" width="30%"> -->
-  <!-- <img src="docs/images/main_prediction.png" alt="Main segmentation prediction" width="30%"> -->
-  <!-- <img src="docs/images/main_ground_truth.png" alt="Main segmentation ground truth" width="30%"> -->
   <img src="assets/images/main_epoch_010_sample_000.png" alt="Main segmentation" width="90%">
   <img src="assets/images/main_epoch_010_sample_008.png" alt="Main segmentation" width="90%">
   <img src="assets/images/main_epoch_010_sample_009.png" alt="Main segmentation" width="90%">
@@ -538,9 +551,6 @@ The final model was evaluated on the held-out test set (5% of the full dataset) 
 ### Midline Segmentation
 
 <div>
-  <!-- <img src="assets/images/midline_input.png" alt="Midline input CT" width="30%"> -->
-  <!-- <img src="assets/images/midline_prediction.png" alt="Midline prediction" width="30%"> -->
-  <!-- <img src="assets/images/midline_pca.png" alt="Midline PCA shift" width="30%"> -->
   <img src="assets/images/ml_epoch_008_sample_011.png" alt="Midline segmentation" width="90%">
   <img src="assets/images/ml_epoch_008_sample_037.png" alt="Midline segmentation" width="90%">
   <img src="assets/images/ml_epoch_008_sample_044.png" alt="Midline segmentation" width="90%">
@@ -549,9 +559,6 @@ The final model was evaluated on the held-out test set (5% of the full dataset) 
 ### Autoencoder Reconstruction
 
 <div>
-  <!-- <img src="assets/images/ae_target.png" alt="Target center slice" width="30%"> -->
-  <!-- <img src="assets/images/ae_reconstruction.png" alt="Autoencoder reconstruction" width="30%"> -->
-  <!-- <img src="assets/images/ae_error.png" alt="Absolute reconstruction error" width="30%"> -->
   <img src="assets/images/ae_epoch_004_sample_009.png" alt="Autoencoder reconstruction" width="90%">
   <img src="assets/images/ae_epoch_004_sample_011.png" alt="Autoencoder reconstruction" width="90%">
   <img src="assets/images/ae_epoch_004_sample_013.png" alt="Autoencoder reconstruction" width="90%">
