@@ -110,7 +110,7 @@ Axial windows contain five slices:
 The slice index step is calculated from the target physical spacing:
 
 $$
-\text{step}=\max\left(1, \operatorname{round}\left(\frac{4.8}{z\_spacing}\right)\right)
+\text{step}=\max\left(1, \mathrm{round}\left(\frac{4.8}{z\_spacing}\right)\right)
 $$
 
 `step` is based on the NIfTI axial voxel spacing. Indices outside the volume are clamped, providing edge replication. Window arrays have shape $(N,H,W,5)$ before the data loader transposes them to $(N,5,H,W)$.
