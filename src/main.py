@@ -11,5 +11,5 @@ if __name__ == "__main__":
     #                             reference_mls_csv="./dataset/labels_analized.csv",)
 
     inference.dataset_inference("./dataset/cropped", "./dataset/cropped_out",
-                                    visualize=False, save_out_files=False, save_log=True, verbose=False, from_start_id=0,
+                                    visualize=True, save_out_files=False, save_log=False, verbose=True, from_start_id=6000000,
                                     reference_mls_csv="./dataset/labels_analized.csv",)

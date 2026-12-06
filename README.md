@@ -16,6 +16,45 @@ A deep-learning pipeline for 2.5D segmentation of chronic subdural hematoma CT s
 - NIfTI and CSV inference outputs
 - Optional 3D visual inspection
 
+## Model Output Examples
+
+<div>
+  <img src="assets/Figure_2.png" alt="Input CT" width="30%">
+  <img src="assets/Figure_1.png" alt="Main segmentation prediction" width="30%">
+</div>
+<div>
+  <img src="assets/Figure_4.png" alt="Input CT" width="30%">
+  <img src="assets/Figure_3.png" alt="Main segmentation prediction" width="30%">
+</div>
+<div>
+  <img src="assets/Figure_6.png" alt="Input CT" width="30%">
+  <img src="assets/Figure_5.png" alt="Main segmentation prediction" width="30%">
+</div>
+<div>
+  <img src="assets/Figure_8.png" alt="Input CT" width="30%">
+  <img src="assets/Figure_7.png" alt="Main segmentation prediction" width="30%">
+</div>
+<div>
+  <img src="assets/Figure_10.png" alt="Input CT" width="30%">
+  <img src="assets/Figure_9.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/Figure_11.png" alt="Midlines segmentation prediction" width="30%">
+</div>
+<div>
+  <img src="assets/Figure_14.png" alt="Input CT" width="30%">
+  <img src="assets/Figure_12.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/Figure_13.png" alt="Midlines segmentation prediction" width="30%">
+</div>
+<div>
+  <img src="assets/Figure_16.png" alt="Input CT" width="30%">
+  <img src="assets/Figure_15.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/Figure_17.png" alt="Midlines segmentation prediction" width="30%">
+</div>
+<div>
+  <img src="assets/Figure_19.png" alt="Input CT" width="30%">
+  <img src="assets/Figure_18.png" alt="Main segmentation prediction" width="30%">
+  <img src="assets/Figure_20.png" alt="Main segmentation prediction" width="30%">
+</div>
+
 ## Project Structure
 
 ```text
@@ -485,9 +524,6 @@ The final model was evaluated on the held-out test set (5% of the full dataset) 
 </div>
 
 ## Model Output Examples
-
-Place representative CT, ground-truth, prediction, and post-processing visualizations in this section.
-
 ### Main Segmentation
 
 <div>

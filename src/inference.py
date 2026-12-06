@@ -352,12 +352,12 @@ def dataset_inference(
 
             label_path = scan_dir / label_filename
             ml_label_path = scan_dir / ml_label_filename
-            if not label_path.exists() or not ml_label_path.exists():
+            if not label_path.exists() or not ml_label_path.exists() and save_log:
                 if verbose:
                     print(f"    Ground-truth label not found: {label_path}")
 
             # Segmentation evaluation
-            if label_path.exists():
+            if label_path.exists() and save_log:
                 try:
                     target = load_ground_truth_label(
                         label_path=label_path,
@@ -392,7 +392,7 @@ def dataset_inference(
                     
             # MLS evaluation
             scan_key = (str(patient_id), str(scan_dir.name))
-            if scan_key in reference_mls:
+            if scan_key in reference_mls and save_log:
                 reference_value = reference_mls[scan_key]
                 mls_records.append({
                     "PatientID": patient_id,
@@ -437,7 +437,7 @@ def dataset_inference(
                 nib.save(ml_label_img, f"{str(save_dir)}/midline_label.nii.gz")
 
     # SAVE SEGMENTATION RESULTS
-    if segmentation_records:
+    if segmentation_records and save_log:
         segmentation_df = pd.DataFrame(segmentation_records)
         segmentation_df.to_csv(
             segmentation_csv,
@@ -453,7 +453,7 @@ def dataset_inference(
         )
 
     # SAVE MLS RESULTS
-    if mls_records:
+    if mls_records and save_log:
         mls_df = pd.DataFrame(mls_records)
         # Per-scan metrics
         mls_df.to_csv(
