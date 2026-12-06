@@ -371,7 +371,7 @@ label_out.nii.gz
 midline_label.nii.gz
 ```
 
-For dataset inference, `out.csv` contains:
+For dataset inference, `volumes_out.csv` contains:
 
 - Patient ID
 - Scan ID
@@ -386,6 +386,104 @@ For dataset inference, `out.csv` contains:
 
 Volumes are reported in milliliters using the NIfTI affine determinant. The midline shift is reported in millimeters.
 
+## Dataset and test-set evaluation
+
+| Cohort | Patients | Scans/modalities |
+|---|---:|---:|
+| Normal controls | 70 | 76 |
+| Chronic subdural hemorrhage | 336 | 982 |
+| **Total** | **406** | **1,058** |
+
+The final model was evaluated on the held-out test set (5% of the full dataset) after 10 training epochs.
+
+### Test-set segmentation metrics
+
+| Class | Mean Dice |
+|---|---:|
+| Background | 88.59% |
+| Brain parenchyma | 94.86% |
+| Subdural hemorrhage | 77.78% |
+| Lateral ventricles | 78.33% |
+| Air pockets | 73.39% |
+| **Mean** | **82.59%** |
+
+| Midline target | Mean heatmap Dice |
+|---|---:|
+| Skull midline | 21.04% |
+| Ventricular midline | 21.10% |
+| **Mean midlines** | **21.07%** |
+
+#### Foreground segmentation evaluation (all segments except the background)
+
+| Metric | Mean | Std | Median | Min | Max |
+|---|---:|---:|---:|---:|---:|
+| Foreground macro Dice | 0.675292 | 0.106763 | 0.677379 | 0.415016 | 0.914666 |
+| Foreground macro IoU | 0.603162 | 0.096977 | 0.616390 | 0.360795 | 0.846505 |
+| Foreground macro sensitivity | 0.893270 | 0.035171 | 0.894234 | 0.817077 | 0.957894 |
+| Foreground macro precision | 0.660350 | 0.103689 | 0.674684 | 0.409623 | 0.885086 |
+| Foreground macro specificity | 0.994843 | 0.002581 | 0.995481 | 0.985202 | 0.997860 |
+| Foreground macro HD95 (mm) | 23.542148 | 17.089595 | 25.193869 | 2.682737 | 52.993287 |
+| Foreground macro ASSD (mm) | 10.393192 | 10.139546 | 6.202604 | 0.739882 | 31.369342 |
+| Foreground macro relative volume error (%) | 493.971603 | 1745.140420 | 16.965016 | -11.046878 | 11944.935522 |
+
+#### Midline shift (MLS) evaluation
+
+| Statistic | Value |
+|---|---:|
+| N | 51 |
+| MAE (mm) | 6.013380 |
+| RMSE (mm) | 11.052995 |
+| Median absolute error (mm) | 1.864228 |
+| Mean signed error (mm) | 3.844439 |
+| Signed error SD (mm) | 10.465981 |
+| Pearson $r$ | 0.320523 |
+| Pearson $p$ | 0.021841539 |
+| Spearman $\rho$ | 0.506394 |
+| Spearman $p$ | 0.000149781 |
+| ICC(2,1) | 0.225643 |
+| Bland–Altman bias (mm) | 3.844439 |
+| Bland–Altman lower 95% limit (mm) | -16.668885 |
+| Bland–Altman upper 95% limit (mm) | 24.357762 |
+<div>
+  <img src="assets/test_set_eval/bland_altman.png" alt="bland altman" width="50%">
+</div>
+
+### Whole Dataset segmentation metrics
+#### Foreground segmentation evaluation (all labels except the background)
+
+| Metric | Mean | Std | Median | Min | Max |
+|---|---:|---:|---:|---:|---:|
+| Foreground macro Dice | 0.679826 | 0.093855 | 0.680969 | 0.390702 |  0.919083 |
+| Foreground macro IoU | 0.607661 | 0.083670 | 0.616651 | 0.340742 | 0.852835 |
+| Foreground macro sensitivity | 0.895251 | 0.057970 | 0.906631 | 0.528959 | 0.997398 |
+| Foreground macro precision | 0.662330 | 0.088982 | 0.671234 | 0.364698 | 0.931585 |
+| Foreground macro specificity | 0.994479 | 0.002598 | 0.995031 | 0.969477 | 0.998307 |
+| Foreground macro HD95 (mm) | 27.910518 | 19.410570 | 30.454605 | 1.146742 | 82.832656 |
+| Foreground macro ASSD (mm) | 12.230023 | 11.191752 | 10.465098 | 0.248306 | 55.261649 |
+| Foreground macro relative volume error (%) | 2449.397562 | 30938.722037 | 27.927207 | -37.939026 | 890072.086600 |
+
+#### Midline shift (MLS) evaluation
+
+| Statistic | Value |
+|---|---:|
+| N | 1055 |
+| MAE (mm) | 4.54572804792981 |
+| RMSE (mm) | 8.368287669868941 |
+| Median absolute error (mm) | 2.309680283438703 |
+| Mean signed error (mm) | 2.064141619730754 |
+| Signed error SD (mm) | 8.113566167962087 |
+| Pearson $r$ | 0.41666857263808016 |
+| Pearson $p$ | 1.465810269834235e-45 |
+| Spearman $\rho$ | 0.48115591520822804 |
+| Spearman $p$ | 3.1275355768016043e-62 |
+| ICC(2,1) | 0.32457568460374964 |
+| Bland–Altman bias (mm) | 2.064141619730754 |
+| Bland–Altman lower 95% limit (mm) | -13.838448069474936 |
+| Bland–Altman upper 95% limit (mm) | 17.966731308936446 |
+<div>
+  <img src="assets/all_eval/bland_altman.png" alt="bland altman" width="50%">
+</div>
+
 ## Model Output Examples
 
 Place representative CT, ground-truth, prediction, and post-processing visualizations in this section.
@@ -396,22 +494,31 @@ Place representative CT, ground-truth, prediction, and post-processing visualiza
   <!-- <img src="docs/images/main_input.png" alt="Input CT" width="30%"> -->
   <!-- <img src="docs/images/main_prediction.png" alt="Main segmentation prediction" width="30%"> -->
   <!-- <img src="docs/images/main_ground_truth.png" alt="Main segmentation ground truth" width="30%"> -->
+  <img src="assets/images/main_epoch_010_sample_000.png" alt="Main segmentation" width="90%">
+  <img src="assets/images/main_epoch_010_sample_008.png" alt="Main segmentation" width="90%">
+  <img src="assets/images/main_epoch_010_sample_009.png" alt="Main segmentation" width="90%">
 </div>
 
 ### Midline Segmentation
 
 <div>
-  <!-- <img src="docs/images/midline_input.png" alt="Midline input CT" width="30%"> -->
-  <!-- <img src="docs/images/midline_prediction.png" alt="Midline prediction" width="30%"> -->
-  <!-- <img src="docs/images/midline_pca.png" alt="Midline PCA shift" width="30%"> -->
+  <!-- <img src="assets/images/midline_input.png" alt="Midline input CT" width="30%"> -->
+  <!-- <img src="assets/images/midline_prediction.png" alt="Midline prediction" width="30%"> -->
+  <!-- <img src="assets/images/midline_pca.png" alt="Midline PCA shift" width="30%"> -->
+  <img src="assets/images/ml_epoch_008_sample_011.png" alt="Midline segmentation" width="90%">
+  <img src="assets/images/ml_epoch_008_sample_037.png" alt="Midline segmentation" width="90%">
+  <img src="assets/images/ml_epoch_008_sample_044.png" alt="Midline segmentation" width="90%">
 </div>
 
 ### Autoencoder Reconstruction
 
 <div>
-  <!-- <img src="docs/images/ae_target.png" alt="Target center slice" width="30%"> -->
-  <!-- <img src="docs/images/ae_reconstruction.png" alt="Autoencoder reconstruction" width="30%"> -->
-  <!-- <img src="docs/images/ae_error.png" alt="Absolute reconstruction error" width="30%"> -->
+  <!-- <img src="assets/images/ae_target.png" alt="Target center slice" width="30%"> -->
+  <!-- <img src="assets/images/ae_reconstruction.png" alt="Autoencoder reconstruction" width="30%"> -->
+  <!-- <img src="assets/images/ae_error.png" alt="Absolute reconstruction error" width="30%"> -->
+  <img src="assets/images/ae_epoch_004_sample_009.png" alt="Autoencoder reconstruction" width="90%">
+  <img src="assets/images/ae_epoch_004_sample_011.png" alt="Autoencoder reconstruction" width="90%">
+  <img src="assets/images/ae_epoch_004_sample_013.png" alt="Autoencoder reconstruction" width="90%">
 </div>
 
 ## Visualization Utilities
@@ -423,7 +530,9 @@ Place representative CT, ground-truth, prediction, and post-processing visualiza
 
 ## License
 
-No license file or SPDX license declaration is currently present in this repository. The license status should be added explicitly before redistribution or reuse outside the author’s organization.
+This project is proprietary software. Its source code, trained model weights, configurations, and documentation are protected by copyright and may not be used, reproduced, modified, distributed, or publicly accessed without prior written permission.
+
+See [`LICENSE`](LICENSE) for the complete license terms. Third-party software and libraries remain subject to their applicable original licenses.
 
 ## Contact
 

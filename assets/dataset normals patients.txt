@@ -1,0 +1,99 @@
+dataset
+normals
+patients             70
+scans                76
+
+chronic subdural hemorrhage
+patients         336
+modalities       982
+
+Total
+Total patients:  406
+Total modalities:  1058
+
+test set evaluation after training for 10 epochs
+
+mean dice scores:
+Background
+88.59 %
+
+Brain parenchyma
+94.86 %
+
+Subdural Hemorrhage
+77.78 %
+
+Lateral Ventricles
+78.33 %
+
+Air pockets
+73.39 %
+
+Mean
+82.59 %
+
+Skull Midline heatmap
+21.04 %
+
+Ventricular Midline heatmap
+21.1 %
+Mean Midlines
+21.07 %
+
+
+Test Set Evaluation
+Segmentation evaluation:
+                                   mean          std        50%        min           max
+ForegroundMacro_Dice           0.675292     0.106763   0.677379   0.415016      0.914666
+ForegroundMacro_IoU            0.603162     0.096977   0.616390   0.360795      0.846505
+ForegroundMacro_Sensitivity    0.893270     0.035171   0.894234   0.817077      0.957894
+ForegroundMacro_Precision      0.660350     0.103689   0.674684   0.409623      0.885086
+ForegroundMacro_Specificity    0.994843     0.002581   0.995481   0.985202      0.997860
+ForegroundMacro_HD95_mm       23.542148    17.089595  25.193869   2.682737     52.993287
+ForegroundMacro_ASSD_mm       10.393192    10.139546   6.202604   0.739882     31.369342
+ForegroundMacro_RVE_percent  493.971603  1745.140420  16.965016 -11.046878  11944.935522
+
+MLS evaluation:
+    N: 51
+    MAE_mm: 6.013379656268053
+    RMSE_mm: 11.052994744050862
+    MedianAbsoluteError_mm: 1.8642281507551282
+    MeanSignedError_mm: 3.8444386483285498
+    SD_SignedError_mm: 10.46598127158074
+    Pearson_r: 0.32052300531593353
+    Pearson_p: 0.02184153917746431
+    Spearman_rho: 0.506394487628772
+    Spearman_p: 0.00014978188718122945
+    ICC_2_1: 0.22564252283466762
+    BlandAltman_Bias_mm: 3.8444386483285498
+    BlandAltman_Lower95_mm: -16.6688846439697
+    BlandAltman_Upper95_mm: 24.357761940626798
+    
+
+Whole Data set Evaluation
+Segmentation evaluation:
+                                    mean           std        50%        min            max
+ForegroundMacro_Dice            0.679826      0.093855   0.680969   0.390702       0.919083
+ForegroundMacro_IoU             0.607661      0.083670   0.616651   0.340742       0.852835
+ForegroundMacro_Sensitivity     0.895251      0.057970   0.906631   0.528959       0.997398
+ForegroundMacro_Precision       0.662330      0.088982   0.671234   0.364698       0.931585
+ForegroundMacro_Specificity     0.994479      0.002598   0.995031   0.969477       0.998307
+ForegroundMacro_HD95_mm        27.910518     19.410570  30.454605   1.146742      82.832656
+ForegroundMacro_ASSD_mm        12.230023     11.191752  10.465098   0.248306      55.261649
+ForegroundMacro_RVE_percent  2449.397562  30938.722037  27.927207 -37.939026  890072.086600
+
+MLS evaluation:
+    N: 1055
+    MAE_mm: 4.54572804792981
+    RMSE_mm: 8.368287669868941
+    MedianAbsoluteError_mm: 2.309680283438703
+    MeanSignedError_mm: 2.064141619730754
+    SD_SignedError_mm: 8.113566167962087
+    Pearson_r: 0.41666857263808016
+    Pearson_p: 1.465810269834235e-45
+    Spearman_rho: 0.48115591520822804
+    Spearman_p: 3.1275355768016043e-62
+    ICC_2_1: 0.32457568460374964
+    BlandAltman_Bias_mm: 2.064141619730754
+    BlandAltman_Lower95_mm: -13.838448069474936
+    BlandAltman_Upper95_mm: 17.966731308936446
